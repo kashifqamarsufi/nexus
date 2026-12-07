@@ -1,0 +1,7 @@
+# Proposed platform ownership
+
+Choose Next.js as the operator shell and ASP.NET Core as the only operational writer after parity. Keeping Vite alone simplifies static hosting, but leaves the root route consumers to migrate. Keeping Next handlers as a second writer leaves eligibility, idempotency and transaction policy duplicated. Capture both legacy contracts before changing ownership. Compare read ordering, nullability, error semantics, decision fields and DB mutations on identical synthetic fixtures. Roll back the reader switch per route. Never dual-write live decisions.
+
+Choose EF Core/Npgsql migrations for PostgreSQL/PostGIS. Compare row counts, timezone conversions, capacity constraints and coordinates against both legacy schema snapshots. Validate restore before switching. Store geographic longitude/latitude points with GiST and test ST_DWithin in metres using an explain plan. A transaction owns reservation, immutable event, row version and outbox. Deduplicate consumers by event ID. On DB failure return unavailable and retain pending work without committing an assignment.
+
+One private CPU inference service returns versioned proposals. The operational API checks feasibility and commits. A deadline-bound solver returns the best feasible plan or falls back to deterministic feasible matching. No eligible driver leaves an actionable pending order. Add separate services, graph storage or accelerators only after workload measurements justify their cost. Hosting provider choice remains open.

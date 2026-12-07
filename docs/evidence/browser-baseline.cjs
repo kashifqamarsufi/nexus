@@ -1,0 +1,51 @@
+/* Run from client/dist. Set NODE_PATH to a Playwright installation. */
+const { chromium } = require('playwright')
+const fs = require('node:fs/promises')
+const path = require('node:path')
+
+async function observe(browser, width, offline) {
+  const page = await browser.newPage({ viewport: { width, height: 900 } })
+  const errors = []
+  const requests = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url())
+    if (url.hostname !== 'nexus.invalid') return route.abort()
+    if (url.pathname.startsWith('/api/')) {
+      requests.push(url.pathname)
+      const data = offline ? { error: 'offline' } : url.pathname === '/api/kpis'
+        ? { dailyLoad: 0, fleetSuccessRate: 0, missedRevenue: 0, activeDrivers: 0,
+            totalDrivers: 0, activeOrders: 0, pendingOrders: 0, successfulToday: 0, unresolvedAlerts: 0 }
+        : []
+      return route.fulfill({ status: offline ? 503 : 200, json: data })
+    }
+    const file = path.join(process.cwd(), url.pathname === '/' ? 'index.html' : url.pathname)
+    const types = { '.css': 'text/css', '.js': 'application/javascript', '.html': 'text/html', '.svg': 'image/svg+xml' }
+    try {
+      return await route.fulfill({ body: await fs.readFile(file), contentType: types[path.extname(file)] })
+    } catch {
+      return route.fulfill({ status: 404, body: '' })
+    }
+  })
+  try {
+    await page.goto('http://nexus.invalid/')
+    await page.waitForTimeout(1500)
+    const body = await page.locator('body').innerText()
+    console.log(JSON.stringify({ width, offline, scrollWidth: await page.evaluate(() => document.documentElement.scrollWidth),
+      bodyChars: body.length, errors, requests }))
+  } finally {
+    await page.close()
+  }
+}
+
+async function main() {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true })
+  try {
+    for (const width of [390, 768, 1440]) {
+      for (const offline of [false, true]) await observe(browser, width, offline)
+    }
+  } finally {
+    await browser.close()
+  }
+}
+main().catch(error => { console.error(error); process.exitCode = 1 })

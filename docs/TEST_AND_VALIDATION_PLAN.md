@@ -1,0 +1,11 @@
+# Verification and historical backtracking
+
+Keep c204f03 as the immutable baseline and portfolio c453df8 as a README-only comparison. Re-run checks on isolated snapshots with frozen dependencies and disposable databases. Record command, cwd, exit status, failure excerpt, runtime and evidence SHA. A successful bundle cannot establish type safety when Next suppresses errors. Run type checks independently. Distinguish absent suites, skipped tests and actual passes.
+
+Stage 1 fixtures cover same-location/farther GPS, zero coordinate, missing or stale GPS, full fleet, ties, duplicate requests, terminal orders, no denominator, mixed-age cohorts, unavailable dependency and failed second write. Exercise manual and automatic paths in both stacks. Race two independent DB connections against one capacity unit and repeat with a cancelled transaction. Check accepted count, stored order, reservation, available capacity and returned decision IDs after retries. Assert scoped command access and fixed proxy targets through configuration and authorization tests.
+
+Stage 2 contract fixtures cover every old endpoint and consumer, migration from empty and prior data, coordinate order, unit bounds, lifecycle/outbox atomicity and duplicate/out-of-order replay. Stage 3 requires deterministic replay. Stages 4–9 add as-of tests, interval calibration, solver feasibility, alert episodes, UI accessibility, model compatibility and rollback. Stages 10–14 add offline/resume, token expiry, tenant isolation, restore, geospatial privacy and mixed-fleet constraints.
+
+For the original two-second objective, propose a local benchmark of 100 available drivers, 20 pending orders, concurrency 1/4/8, separate cold and warm runs, fixed synthetic seed and declared DB/router hardware. Record p50/p95/p99 from command receipt through committed reservation, errors, throughput, solver timeout, CPU and memory. Proposed gate is warm p95 under two seconds with zero duplicate reservations at the agreed workload. It requires owner review and measurement.
+
+On regression, preserve the first failing seed, request and last valid event. Compare baseline and change on the same dependencies, isolate the smallest change, correct it on the development branch and repeat focused plus previous gates. A blocked dependency keeps the corresponding claim open.

@@ -1,0 +1,23 @@
+# Blueprint v2 requirements at c204f03
+
+Status describes the requirement as a whole. Source paths name the existing evidence or closest related component. Acceptance is prospective. Build and browser results are in evidence/BASELINE.md.
+
+| ID | Status and source | Deficiency, dependency and work | Stage and acceptance |
+|---|---|---|---|
+| R01 ingestion | Partial · src/app/api/orders/route.ts, OrdersController.cs | Order creation and listing lack vendor identity and replay contract. Requires actor and vendor key. | 1–2 · same replay yields one order, changed payload conflicts. |
+| R02 assignment | Defective · assign/route.ts, AssignmentScoring.cs, AssignController.cs | Two writers, stale GPS and no reservation. Need transaction and capacity ledger. | 1,5 · one capacity unit committed once under contention; compare feasible policies. |
+| R03 ETA | Defective · assign/route.ts, AssignController.cs | Minutes decrease as pickup distance rises; no destination time or trained residual. | 1,4 · monotonic baseline and time-held-out error/coverage by cohort. |
+| R04 memory | Missing · RouteSegment is the closest historical travel-time record in prisma/schema.prisma | Need as-of location observations, authorization and shrinkage. | 2,4 · exclude future and current outcomes; evaluate unseen locations. |
+| R05 demand | Simulated · both heatmap-view.tsx copies, HeatmapSnapshot | Fixed estimates; need zone arrivals and availability history. | 6 · report all three horizons against seasonal baseline and paired repositioning. |
+| R06 anomalies | Partial · alerts/route.ts, AlertsController.cs | Alert storage/display; detector, dedup and incident labels missing. | 7 · five incident types plus telemetry loss, false alerts and delay. |
+| R07 routes/warehouses | Partial · Warehouse.cs, Order.cs, assignment response | No verified constrained route or inventory eligibility. Need route time, stops, capacity and stock. | 5 · feasible precedence, time windows, timeout and no infeasible warehouse choices. |
+| R08 DispatchIQ | Partial · src/app/page.tsx, client/src/App.tsx | Two UIs, placeholder metrics and failed-API rendering. Need validated DTOs and event stream. | 1,8 · preserve operator queue on dependency loss; replay and accessible map/list. |
+| R09 telemetry/events | Simulated · simulate/route.ts, examples/websocket/server.ts | Random position changes; chat has no authenticated delivery subscriptions. | 2,8 · device identity, freshness, outbox and cursor replay with dedup. |
+| R10 outcomes | Partial · SimulateController.cs, prisma/schema.prisma | Completion timestamp lacks durable candidate context, policy and verified labels. | 2,3,9 · reproduce as-of features, reject inferior candidate and rehearse rollback. |
+| R11 clients | Missing · operator shells are closest surfaces | Need offer service, scoped customer tokens and notification adapter. | 10 · offline accept/reject, expiry and retry with synthetic recipient. |
+| R12 carbon/performance | Simulated · simulate/route.ts, Driver.cs | Random carbon and uncalibrated performance. Need distance, mode, factor provenance and cohorts. | 5,10 · verify units, uncertainty and minimum sample support. |
+| R13 infrastructure | Defective · prisma/schema.prisma, Program.cs, Caddyfile | Incompatible stores, dynamic proxy target and no canonical spatial migration. | 1–2 · allowlisted routes, fresh/upgrade migration, indexed radius query. |
+| R14 reliability | Partial · package manifests, Nexus.Api.csproj | Build scripts exist; no tracked test project, app suite or CI workflow. | 0–11 · reproducible builds, independent type checks, CI, restore and load evidence. |
+| R15 tenants/knowledge | Missing · existing models lack operator scope | Need isolation, rights-scoped place relationships and scoped event streams. | 12 · cross-tenant denial and provenance for each aggregate. |
+| R16 Predict/marketplace/finance | Missing · product blueprint only | Depends on authorized aggregated data and approved partners. | 13 · product contracts, privacy thresholds, rights and partner approval. |
+| R17 mixed fleet | Missing · Driver.VehicleType is a precursor | Need battery, payload, range, handoff, weather and safety envelopes. | 14 · simulated feasibility and independent field approval before deployment. |
