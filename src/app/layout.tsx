@@ -1,21 +1,10 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
 export const metadata: Metadata = {
   title: "NEXUS - Logistics Intelligence Platform",
-  description: "Autonomous AI-powered last-mile delivery dispatch system. Real-time driver tracking, predictive demand heatmaps, and ML-powered ETA predictions.",
+  description: "Last-mile delivery dashboard for driver availability, order dispatch and estimated travel times.",
   keywords: ["NEXUS", "Logistics", "Delivery", "AI", "Dispatch", "Last-mile", "Riyadh", "Saudi Arabia"],
   authors: [{ name: "NEXUS Team" }],
   icons: {
@@ -23,7 +12,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "NEXUS - Logistics Intelligence Platform",
-    description: "Autonomous AI-powered last-mile delivery dispatch system",
+    description: "Last-mile delivery dispatch dashboard",
     type: "website",
   },
 };
@@ -35,16 +24,8 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <head>
-        <link
-          rel="stylesheet"
-          href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
-          crossOrigin=""
-        />
-      </head>
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased bg-slate-900 text-white`}
+        className="antialiased bg-slate-900 text-white"
       >
         {children}
         <Toaster />

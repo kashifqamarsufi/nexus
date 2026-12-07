@@ -109,3 +109,7 @@ Each row above inherits the package-specific exposure and checks below. Apply di
 - **zod.** Schema validation dependency. Verify major-version compatibility, accepted/rejected DTOs, error shapes and validation resource bounds.
 
 Coverage was checked against the union of package, advisory ID and project triples in the fresh raw registry responses. The inventory had zero missing and zero extra triples. No packages were upgraded.
+
+## Stage 1 dependency verification
+
+The first root dependency update left 30 high or critical findings. A fresh resolution reduced that count to five high findings. The candidate lockfile upgrades sharp and pins deepmerge-ts, effect and js-yaml. The high-severity Bun audit exited successfully, Prisma generated a client, and the SQLite fixture and Next production build passed. The Vite client lockfile installed successfully and npm reported zero vulnerabilities. The EF provider fixture upgraded its SQLite bundle to 3.0.5 after NuGet identified GHSA-2m69-gcr7-jv3q. Transitive advisory scans then reported no vulnerable packages for Nexus.Api or Nexus.ProviderChecks.
