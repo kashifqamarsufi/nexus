@@ -44,6 +44,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+      - run: dotnet restore server/Nexus.ProviderChecks -p:NuGetAuditMode=all "-warnaserror:NU1903,NU1904"
       - run: dotnet run --project server/Nexus.ProviderChecks
       - run: sqllocaldb start MSSQLLocalDB
       - run: dotnet run --project server/Nexus.ProviderChecks -- --localdb
@@ -67,3 +68,4 @@ jobs:
       - run: bun run build
         env:
           DATABASE_URL: 'file:./ci.db'
+      - run: node tests/packaged-http.mjs

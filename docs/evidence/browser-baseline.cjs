@@ -6,6 +6,7 @@ const path = require('node:path')
 
 async function observe(browser, width, offline) {
   const page = await browser.newPage({ viewport: { width, height: 900 } })
+  let unavailable = offline
   const errors = []
   const requests = []
   page.on('pageerror', error => errors.push(error.message))
@@ -14,11 +15,11 @@ async function observe(browser, width, offline) {
     if (url.hostname !== 'nexus.invalid') return route.abort()
     if (url.pathname.startsWith('/api/')) {
       requests.push(url.pathname)
-      const data = offline ? { error: 'offline' } : url.pathname === '/api/kpis'
+      const data = unavailable ? { error: 'offline' } : url.pathname === '/api/kpis'
         ? { dailyLoad: 0, fleetSuccessRate: 0, missedRevenue: 0, activeDrivers: 0,
             totalDrivers: 0, activeOrders: 0, pendingOrders: 0, successfulToday: 0, unresolvedAlerts: 0 }
         : []
-      return route.fulfill({ status: offline ? 503 : 200, json: data })
+      return route.fulfill({ status: unavailable ? 503 : 200, json: data })
     }
     const file = path.join(process.cwd(), url.pathname === '/' ? 'index.html' : url.pathname)
     const types = { '.css': 'text/css', '.js': 'application/javascript', '.html': 'text/html', '.svg': 'image/svg+xml' }
@@ -44,6 +45,14 @@ async function observe(browser, width, offline) {
     }
     console.log(JSON.stringify({ width, offline, scrollWidth: await page.evaluate(() => document.documentElement.scrollWidth),
       bodyChars: body.length, errors, requests }))
+    if (offline) {
+      unavailable = false
+      await page.getByRole('button', {name: 'Retry'}).click()
+      await page.getByText('Warehouse queue depth').waitFor()
+      await page.locator('.leaflet-container').waitFor()
+      assert.deepEqual(errors, [], 'Dashboard failed while recovering')
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
+    }
   } finally {
     await page.close()
   }
