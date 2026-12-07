@@ -1,17 +1,7 @@
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 
-// Calculate distance between two points (Haversine formula)
-function calculateDistance(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const R = 6371 // Earth's radius in km
-  const dLat = ((lat2 - lat1) * Math.PI) / 180
-  const dLng = ((lng2 - lng1) * Math.PI) / 180
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLng / 2) * Math.sin(dLng / 2)
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
-  return R * c
-}
+import { distanceKm, validPoint, freshPing, travelMinutes } from '@/lib/dispatch-geo'
 
 // Calculate driver score for assignment
 function calculateDriverScore(
@@ -38,8 +28,8 @@ function calculateDriverScore(
   const breakdown: Record<string, number> = {}
 
   // Factor 1: Distance to pickup (weight: 35%)
-  if (driver.lat && driver.lng) {
-    const distanceToPickup = calculateDistance(driver.lat, driver.lng, warehouse.lat, warehouse.lng)
+  if (driver.lat !== null && driver.lng !== null) {
+    const distanceToPickup = distanceKm(driver.lat, driver.lng, warehouse.lat, warehouse.lng)
     const distanceScore = Math.max(0, 100 - distanceToPickup * 5)
     breakdown.distance = distanceScore * 0.35
     score += breakdown.distance
@@ -68,136 +58,56 @@ function calculateDriverScore(
   return { score: Math.round(score * 100) / 100, breakdown }
 }
 
+class Conflict extends Error {}
+
 export async function POST(request: Request) {
+  const body = await request.json().catch(() => null)
+  if (typeof body?.orderId !== 'string' || !body.orderId || (body.driverId != null && typeof body.driverId !== 'string')) {
+    return NextResponse.json({error: 'Invalid order or driver identifier'}, {status: 400})
+  }
+  const {orderId, driverId} = body
   try {
-    const body = await request.json()
-    const { orderId, driverId } = body
-
-    // If specific driver provided, assign directly
-    if (driverId && orderId) {
-      const order = await db.order.update({
-        where: { id: orderId },
-        data: {
-          driverId,
-          status: 'assigned',
-          assignedAt: new Date(),
-        },
-        include: {
-          driver: true,
-          pickupWarehouse: true,
-        },
-      })
-
-      // Update driver status
-      await db.driver.update({
-        where: { id: driverId },
-        data: { status: 'at_pickup' },
-      })
-
-      return NextResponse.json({
-        success: true,
-        order,
-        message: `Order ${order.orderCode} assigned to ${order.driver?.name}`,
-      })
-    }
-
-    // Auto-assign: Find best driver for the order
-    if (orderId) {
-      const order = await db.order.findUnique({
-        where: { id: orderId },
-        include: { pickupWarehouse: true },
-      })
-
-      if (!order) {
-        return NextResponse.json({ error: 'Order not found' }, { status: 404 })
+    const result = await db.$transaction(async tx => {
+      const include = {driver: true, pickupWarehouse: true} as const
+      const order = await tx.order.findUnique({where: {id: orderId}, include})
+      if (!order) return null
+      if (order.status === 'assigned' && order.driverId && (!driverId || driverId === order.driverId)) {
+        return {success: true, order, replayed: true}
       }
-
-      // Get available drivers
-      const availableDrivers = await db.driver.findMany({
-        where: {
-          status: 'idle',
-          isActive: true,
-        },
-      })
-
-      if (availableDrivers.length === 0) {
-        // Try to find drivers who will be available soon
-        const busyDrivers = await db.driver.findMany({
-          where: {
-            status: { in: ['delivering'] },
-            isActive: true,
-          },
-        })
-
-        if (busyDrivers.length === 0) {
-          return NextResponse.json({
-            error: 'No available drivers',
-            message: 'All drivers are busy or offline',
-          })
-        }
-
-        return NextResponse.json({
-          error: 'No idle drivers',
-          message: `${busyDrivers.length} drivers are currently delivering. Try again in a few minutes.`,
-          suggestions: busyDrivers.slice(0, 3).map((d) => ({
-            id: d.id,
-            name: d.name,
-            code: d.driverCode,
-          })),
-        })
-      }
-
-      // Score each driver
+      if (order.status !== 'pending' || order.driverId) throw new Conflict('Order is no longer pending')
       const warehouse = order.pickupWarehouse
-      const scoredDrivers = availableDrivers.map((driver) => {
-        const { score, breakdown } = calculateDriverScore(driver, order, warehouse)
-        return { driver, score, breakdown }
+      if (!warehouse.isActive || !validPoint(warehouse.lat, warehouse.lng) || !validPoint(order.customerLat, order.customerLng)) {
+        throw new Conflict('Pickup or delivery location unavailable')
+      }
+      const now = new Date()
+      const available = await tx.driver.findMany({where: {id: driverId ?? undefined, status: 'idle', isActive: true}})
+      const ranked = available.filter(d => validPoint(d.lat,d.lng) && freshPing(d.lastPingAt,now.getTime()))
+        .map(driver => ({driver, ...calculateDriverScore(driver,order,warehouse)}))
+        .sort((a,b) => b.score-a.score || a.driver.id.localeCompare(b.driver.id))
+      const best = ranked[0]
+      if (!best) throw new Conflict('No eligible driver')
+      const driver = best.driver
+      const reserved = await tx.driver.updateMany({
+        where: {id: driver.id, status: 'idle', isActive: true, lastPingAt: driver.lastPingAt},
+        data: {status: 'at_pickup'},
       })
-
-      // Sort by score and pick the best
-      scoredDrivers.sort((a, b) => b.score - a.score)
-      const bestMatch = scoredDrivers[0]
-
-      // Assign order to best driver
-      const updatedOrder = await db.order.update({
-        where: { id: orderId },
-        data: {
-          driverId: bestMatch.driver.id,
-          status: 'assigned',
-          assignedAt: new Date(),
-        },
-        include: {
-          driver: true,
-          pickupWarehouse: true,
-        },
+      if (reserved.count !== 1) throw new Conflict('Driver reservation conflict')
+      const minutes = travelMinutes(driver.lat!,driver.lng!,warehouse.lat,warehouse.lng,order.customerLat!,order.customerLng!)
+      const assigned = await tx.order.updateMany({
+        where: {id: orderId, status: 'pending', driverId: null},
+        data: {driverId: driver.id, status: 'assigned', assignedAt: now, baseEtaMinutes: minutes, mlEtaMinutes: null},
       })
-
-      // Update driver status
-      await db.driver.update({
-        where: { id: bestMatch.driver.id },
-        data: { status: 'at_pickup' },
-      })
-
-      return NextResponse.json({
-        success: true,
-        order: updatedOrder,
-        assignment: {
-          driverCode: bestMatch.driver.driverCode,
-          driverName: bestMatch.driver.name,
-          score: bestMatch.score,
-          breakdown: bestMatch.breakdown,
-          warehouseId: warehouse.id,
-          warehouseName: warehouse.name,
-          baseEta: Math.round((bestMatch.breakdown.distance / 35) * 5),
-          mlEta: Math.round((bestMatch.breakdown.distance / 35) * 5 + 3),
-          timestamp: new Date().toISOString(),
-        },
-      })
-    }
-
-    return NextResponse.json({ error: 'Missing orderId' }, { status: 400 })
+      if (assigned.count !== 1) throw new Conflict('Order reservation conflict')
+      return {
+        success: true, order: await tx.order.findUniqueOrThrow({where: {id: orderId}, include}),
+        assignment: {id: orderId, driverCode: driver.driverCode, driverName: driver.name,
+          warehouseId: warehouse.id, warehouseName: warehouse.name, score: best.score, breakdown: best.breakdown,
+          baseEta: minutes, mlEta: null, etaSource: 'straight_line_30_kmh', isBatched: false, timestamp: now.toISOString()},
+      }
+    })
+    return result ? NextResponse.json(result) : NextResponse.json({error:'Order not found'},{status:404})
   } catch (error) {
-    console.error('Error in assignment:', error)
-    return NextResponse.json({ error: 'Assignment failed' }, { status: 500 })
+    if (error instanceof Conflict) return NextResponse.json({error:error.message},{status:409})
+    return NextResponse.json({error:'Assignment temporarily unavailable'},{status:503})
   }
 }

@@ -17,7 +17,7 @@ export async function POST(request: Request) {
         },
       })
 
-      const updates = []
+      const updates: Pick<(typeof activeDrivers)[number], 'id' | 'driverCode' | 'lat' | 'lng' | 'speed' | 'heading' | 'status'>[] = []
 
       for (const driver of activeDrivers) {
         if (driver.lat === null || driver.lng === null) continue

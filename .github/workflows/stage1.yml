@@ -1,0 +1,19 @@
+name: Stage 1 regressions
+on:
+  push:
+    branches: [nexus/research-validation]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  packaging-and-proxy:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/packaging.test.mjs tests/proxy.test.mjs tests/geo.test.mjs
