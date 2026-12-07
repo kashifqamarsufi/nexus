@@ -132,25 +132,26 @@ public class SimulateController(NexusDbContext db) : ControllerBase
             if (string.IsNullOrEmpty(body.OrderId))
                 return BadRequest(new { error = "Missing orderId" });
 
-            var order = await db.Orders.Include(o => o.Driver).FirstOrDefaultAsync(o => o.Id == body.OrderId);
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            var now = DateTime.UtcNow;
+            var changed = await db.Orders.Where(o => o.Id == body.OrderId && o.DriverId != null &&
+                    (o.Status == "assigned" || o.Status == "picked_up"))
+                .ExecuteUpdateAsync(set => set.SetProperty(o => o.Status, "delivered")
+                    .SetProperty(o => o.ActualDeliveryAt, now).SetProperty(o => o.UpdatedAt, now));
+            var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == body.OrderId);
             if (order == null) return NotFound(new { error = "Order not found" });
-
-            order.Status = "delivered";
-            order.ActualDeliveryAt = DateTime.UtcNow;
-
-            if (order.DriverId != null)
+            if (changed == 0 && order.Status != "delivered")
+                return Conflict(new { error = "Order is not assigned for delivery" });
+            if (changed == 1)
             {
-                var drv = await db.Drivers.FindAsync(order.DriverId);
-                if (drv != null)
-                {
-                    drv.Status = "idle";
-                    drv.TotalDeliveries += 1;
-                    drv.SuccessfulDeliveries += 1;
-                }
+                var driver = await db.Drivers.SingleAsync(d => d.Id == order.DriverId);
+                driver.Status = "idle";
+                driver.TotalDeliveries++;
+                driver.SuccessfulDeliveries++;
+                await db.SaveChangesAsync();
             }
-
-            await db.SaveChangesAsync();
-            return Ok(new { success = true, message = $"Order {order.OrderCode} delivered successfully" });
+            await transaction.CommitAsync();
+            return Ok(new { success = true, replayed = changed == 0, message = $"Order {order.OrderCode} delivered successfully" });
         }
 
         return BadRequest(new { error = "Unknown action" });

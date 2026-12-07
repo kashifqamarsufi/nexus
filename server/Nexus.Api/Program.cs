@@ -38,5 +38,6 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.UseCors();
+app.Use(Nexus.Api.Services.ApiAccess.Invoke);
 app.MapControllers();
 app.Run();

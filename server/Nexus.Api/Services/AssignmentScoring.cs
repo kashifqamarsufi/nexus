@@ -12,7 +12,7 @@ public static class AssignmentScoring
         var a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2) +
                 Math.Cos(lat1 * Math.PI / 180) * Math.Cos(lat2 * Math.PI / 180) *
                 Math.Sin(dLng / 2) * Math.Sin(dLng / 2);
-        var c = 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
+        var c = 2 * Math.Asin(Math.Sqrt(Math.Clamp(a, 0, 1)));
         return R * c;
     }
 
