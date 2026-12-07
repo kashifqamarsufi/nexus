@@ -81,7 +81,7 @@ export interface Assignment {
   warehouseName: string
   district: string
   baseEta: number
-  mlEta: number
+  mlEta: number | null
   isBatched: boolean
   timestamp: string
 }
@@ -89,8 +89,8 @@ export interface Assignment {
 // KPI type
 export interface KPIData {
   dailyLoad: number
-  fleetSuccessRate: number
-  missedRevenue: number
+  fleetSuccessRate: number | null
+  missedRevenue: number | null
   activeDrivers: number
   totalDrivers: number
   activeOrders: number
@@ -141,8 +141,8 @@ export const useNexusStore = create<NexusState>((set) => ({
   assignments: [],
   kpis: {
     dailyLoad: 0,
-    fleetSuccessRate: 97.5,
-    missedRevenue: 0.2,
+    fleetSuccessRate: null,
+    missedRevenue: null,
     activeDrivers: 0,
     totalDrivers: 0,
     activeOrders: 0,

@@ -77,10 +77,10 @@ export function HeatmapView() {
       <div className="p-4 border-b border-slate-700/50">
         <h3 className="font-semibold text-white flex items-center gap-2">
           <Flame className="w-4 h-4 text-orange-400" />
-          Predictive Demand Heatmap
+          Simulated demand heatmap
         </h3>
         <p className="text-xs text-slate-400 mt-1">
-          ML-predicted order density for next 30-60 minutes
+          Illustrative scenario. Forecasts and confidence values are simulated.
         </p>
       </div>
 

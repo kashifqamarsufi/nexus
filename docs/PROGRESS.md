@@ -17,3 +17,23 @@ On nexus/research-validation, the Stage 0 Windows Bun copy failure was addressed
 Fresh full build checkpoint: the original Turbopack command again failed with Windows junction error 80. The production command now invokes webpack and runs Next TypeScript validation, then the portable packaging helper. A fresh locked restore, Prisma generate and bun run build completed successfully (exit 0). The root TypeScript project now targets the root application, configs and seed; the Vite project retains its independent tsc -b build. Example dependency verification remains separate.
 
 Five Node assertions/tests passed across packaging, proxy configuration and geographic policy. Caddy validated the fixed loopback destination. The SQLite integration harness used independent Bun processes and Prisma connections: one of two orders reserved the only driver, a repeat returned replayed success, terminal assignment was rejected and a forced order-update failure rolled back the driver reservation. Command: bun tests/sqlite-reservation.ts. This checkpoint applies to the Next API; .NET parity is pending.
+
+## Stage 1 dispatch and dashboard verification
+
+Checkpoint `0b72a12d81016018870f2d54419397c6edbe9190` adds the EF reservation transaction, completion replay protection and API access checks. Its original two packaging and proxy CI jobs passed. Local provider verification uses separate EF contexts and a fresh SQLite file. The fixture also verifies that a pending order cannot complete and that completing the assigned order twice releases its driver and increments each counter once. The Prisma fixture additionally injects an order-update failure and checks that the driver reservation rolls back.
+
+Both API services use an operator-specific database. Configure distinct `NEXUS_OPERATOR_PASSWORD` and `NEXUS_READER_PASSWORD` secrets in the service environment. Basic authentication usernames are `operator` and `reader`. Serve through loopback for local use or HTTPS for remote access. Write requests require the operator credential. Missing secrets disable the corresponding role.
+
+Local verification commands from the repository root:
+
+```text
+node --test tests/packaging.test.mjs tests/proxy.test.mjs tests/geo.test.mjs tests/access.test.mjs
+dotnet run --project server/Nexus.ProviderChecks
+dotnet run --project server/Nexus.ProviderChecks -- --localdb
+bun install --frozen-lockfile --ignore-scripts
+bun run db:generate
+bun tests/sqlite-reservation.ts
+bun run build
+```
+
+Set `DATABASE_URL` to a disposable SQLite URL such as `file:./ci.db` for Prisma generation and the production build. The provider tests allocate their own database. The LocalDB command requires SQL Server LocalDB with a running MSSQLLocalDB instance. Run the client checks from `client` with `npm ci`, `npm audit --audit-level=high`, `npm run lint -- --max-warnings 0` and `npm run build`. From `client/dist`, run `node ../../docs/evidence/browser-baseline.cjs` with Edge installed and Playwright 1.62.1 on NODE_PATH. Browser fixtures exercise successful empty datasets and HTTP 503 responses at 390, 768 and 1440 pixels.

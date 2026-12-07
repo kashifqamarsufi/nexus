@@ -27,7 +27,9 @@ export default function App() {
   } = useNexusStore()
   const [isSimulating, setIsSimulating] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
 
+  // Fetch initial data
   useEffect(() => {
     const fetchData = async () => {
       try {
@@ -39,6 +41,7 @@ export default function App() {
           fetch('/api/kpis'),
         ])
 
+        if (![driversRes, ordersRes, warehousesRes, alertsRes, kpisRes].every(response => response.ok)) throw new Error('Dashboard unavailable')
         const [driversData, ordersData, warehousesData, alertsData, kpisData] = await Promise.all([
           driversRes.json(),
           ordersRes.json(),
@@ -47,13 +50,15 @@ export default function App() {
           kpisRes.json(),
         ])
 
-        setDrivers(driversData)
-        setOrders(ordersData)
+        if (![driversData, ordersData, warehousesData, alertsData].every(Array.isArray) || !kpisData || typeof kpisData.dailyLoad !== 'number') throw new Error('Invalid dashboard response')
+        if (driversRes.ok && Array.isArray(driversData)) setDrivers(driversData)
+        if (ordersRes.ok && Array.isArray(ordersData)) setOrders(ordersData)
         setWarehouses(warehousesData)
         setAlerts(alertsData)
-        setKPIs(kpisData)
+        if (kpisRes.ok && typeof kpisData?.dailyLoad === "number") setKPIs(kpisData)
         setIsLoading(false)
       } catch (error) {
+        setLoadError(true)
         console.error('Failed to fetch initial data:', error)
         setIsLoading(false)
       }
@@ -75,7 +80,7 @@ export default function App() {
 
         const res = await fetch('/api/drivers')
         const data = await res.json()
-        setDrivers(data)
+        if (res.ok && Array.isArray(data)) setDrivers(data)
       } catch (error) {
         console.error('Simulation error:', error)
       }
@@ -89,7 +94,7 @@ export default function App() {
       try {
         const kpisRes = await fetch('/api/kpis')
         const kpisData = await kpisRes.json()
-        setKPIs(kpisData)
+        if (kpisRes.ok && typeof kpisData?.dailyLoad === "number") setKPIs(kpisData)
       } catch (error) {
         console.error('Failed to refresh KPIs:', error)
       }
@@ -110,7 +115,7 @@ export default function App() {
       if (data.success) {
         const ordersRes = await fetch('/api/orders')
         const ordersData = await ordersRes.json()
-        setOrders(ordersData)
+        if (ordersRes.ok && Array.isArray(ordersData)) setOrders(ordersData)
       }
     } catch (error) {
       console.error('Failed to create order:', error)
@@ -132,7 +137,7 @@ export default function App() {
       warehouseName: String(raw.warehouseName ?? ''),
       district,
       baseEta: Number(raw.baseEta ?? 0),
-      mlEta: Number(raw.mlEta ?? 0),
+      mlEta: typeof raw.mlEta === 'number' ? raw.mlEta : null,
       isBatched: Boolean(raw.isBatched),
       timestamp: typeof raw.timestamp === 'string' ? raw.timestamp : new Date().toISOString(),
     }
@@ -160,12 +165,14 @@ export default function App() {
         fetch('/api/drivers'),
       ])
       const [ordersData, driversData] = await Promise.all([ordersRes.json(), driversRes.json()])
-      setOrders(ordersData)
-      setDrivers(driversData)
+      if (ordersRes.ok && Array.isArray(ordersData)) setOrders(ordersData)
+      if (driversRes.ok && Array.isArray(driversData)) setDrivers(driversData)
     } catch (error) {
       console.error('Auto-assign error:', error)
     }
   }, [orders, addAssignment, setOrders, setDrivers])
+
+  if (loadError) return <main role="alert" className="p-6">Dashboard unavailable. <button onClick={() => window.location.reload()}>Retry</button></main>
 
   if (isLoading) {
     return (
@@ -187,7 +194,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-900">
       <Sidebar />
-      <main className="ml-64 min-h-screen">
+      <main className="lg:ml-64 min-w-0 min-h-screen">
         <ControlPanel
           onSimulateOrder={handleCreateOrder}
           onUpdatePositions={handleAutoAssign}
@@ -198,8 +205,8 @@ export default function App() {
         {sidebarTab === 'dashboard' && (
           <div className="p-4 pt-20">
             <KPICards />
-            <div className="grid grid-cols-3 gap-4 mt-4">
-              <div className="col-span-2 h-[500px]">
+            <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 mt-4">
+              <div className="xl:col-span-2 min-w-0 h-[500px]">
                 <Suspense fallback={mapFallback}>
                   <LiveMap />
                 </Suspense>

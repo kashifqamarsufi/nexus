@@ -1,3 +1,4 @@
+import { authorize } from '@/lib/api-access'
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 
@@ -61,6 +62,8 @@ function calculateDriverScore(
 class Conflict extends Error {}
 
 export async function POST(request: Request) {
+  const denied = authorize(request)
+  if (denied) return denied
   const body = await request.json().catch(() => null)
   if (typeof body?.orderId !== 'string' || !body.orderId || (body.driverId != null && typeof body.driverId !== 'string')) {
     return NextResponse.json({error: 'Invalid order or driver identifier'}, {status: 400})

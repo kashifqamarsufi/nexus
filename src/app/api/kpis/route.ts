@@ -1,7 +1,10 @@
+import { authorize } from '@/lib/api-access'
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 
-export async function GET() {
+export async function GET(request: Request) {
+  const denied = authorize(request)
+  if (denied) return denied
   try {
     // Get today's date range
     const today = new Date()
@@ -39,7 +42,7 @@ export async function GET() {
     })
 
     // Calculate success rate
-    const successRate = todayOrders > 0 ? (successfulToday / todayOrders) * 100 : 97.5
+    const successRate = todayOrders > 0 ? (successfulToday / todayOrders) * 100 : null
 
     // Get active orders (in progress)
     const activeOrders = await db.order.count({
@@ -55,8 +58,8 @@ export async function GET() {
 
     return NextResponse.json({
       dailyLoad: todayOrders,
-      fleetSuccessRate: Math.round(successRate * 10) / 10,
-      missedRevenue: Math.round((pendingOrders / Math.max(todayOrders, 1)) * 100 * 10) / 10,
+      fleetSuccessRate: successRate === null ? null : Math.round(successRate * 10) / 10,
+      missedRevenue: null,
       activeDrivers,
       totalDrivers: allDrivers,
       activeOrders,

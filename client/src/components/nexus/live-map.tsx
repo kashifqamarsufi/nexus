@@ -80,7 +80,7 @@ function MapEvents() {
   // Auto-fit bounds when drivers change
   useEffect(() => {
     if (drivers.length > 0) {
-      const validDrivers = drivers.filter(d => d.lat && d.lng)
+      const validDrivers = drivers.filter(d => d.lat != null && d.lng != null && Math.abs(d.lat) <= 90 && Math.abs(d.lng) <= 180)
       if (validDrivers.length > 0) {
         const bounds = L.latLngBounds(
           validDrivers.map(d => [d.lat!, d.lng!])
@@ -88,7 +88,7 @@ function MapEvents() {
         map.fitBounds(bounds, { padding: [50, 50] })
       }
     }
-  }, [map])
+  }, [map, drivers])
 
   return null
 }
@@ -134,7 +134,7 @@ export function LiveMap() {
 
         {/* Drivers */}
         {drivers
-          .filter((d) => d.lat && d.lng && d.status !== 'offline')
+          .filter((d) => d.lat != null && d.lng != null && Math.abs(d.lat) <= 90 && Math.abs(d.lng) <= 180 && d.status !== 'offline')
           .map((driver) => (
             <Marker
               key={driver.id}
@@ -193,7 +193,7 @@ export function LiveMap() {
               : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
           }`}
         >
-          🔥 Heatmap
+          Simulated heatmap
         </button>
       </div>
 

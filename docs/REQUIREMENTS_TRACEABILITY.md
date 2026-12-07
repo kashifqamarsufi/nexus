@@ -21,3 +21,13 @@ Status describes the requirement as a whole. Source paths name the existing evid
 | R15 tenants/knowledge | Missing · existing models lack operator scope | Need isolation, rights-scoped place relationships and scoped event streams. | 12 · cross-tenant denial and provenance for each aggregate. |
 | R16 Predict/marketplace/finance | Missing · product blueprint only | Depends on authorized aggregated data and approved partners. | 13 · product contracts, privacy thresholds, rights and partner approval. |
 | R17 mixed fleet | Missing · Driver.VehicleType is a precursor | Need battery, payload, range, handoff, weather and safety envelopes. | 14 · simulated feasibility and independent field approval before deployment. |
+
+### Stage 1 verification update
+
+| Requirement | Implementation and verification |
+| --- | --- |
+| R01 dispatch | Both APIs reserve an eligible driver and transition a pending order in one transaction. Provider fixtures cover contention, replay, terminal orders and injected write failures. |
+| R02 ETA | The fallback uses both straight-line legs and 30 km/h, rounds up to whole minutes and rejects invalid points. The assignment API returns an unavailable learned ETA. |
+| Operational metrics | Warehouse queue depth counts pending orders. Dispatch events come from successful assignments during the session. Missed revenue is unavailable and the heatmap is identified as simulated. |
+| R13 access | The two-role deployment model scopes access to one operator database per service. The loopback proxy has a fixed upstream. Shared-database tenant isolation belongs to the later tenancy design. |
+| R14 verification | The Stage 1 workflow defines independent packaging, browser, provider and production jobs. See PROGRESS.md for local commands. Each workflow run applies only to its recorded commit. |

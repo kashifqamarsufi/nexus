@@ -1,4 +1,5 @@
 /* Run from client/dist. Set NODE_PATH to a Playwright installation. */
+const assert = require('node:assert/strict')
 const { chromium } = require('playwright')
 const fs = require('node:fs/promises')
 const path = require('node:path')
@@ -29,8 +30,18 @@ async function observe(browser, width, offline) {
   })
   try {
     await page.goto('http://nexus.invalid/')
-    await page.waitForTimeout(1500)
+    await page.getByText(offline ? /Dashboard unavailable/ : 'Warehouse queue depth').first().waitFor()
+    if (!offline) await page.locator('.leaflet-container').waitFor()
     const body = await page.locator('body').innerText()
+    assert.deepEqual(errors, [], 'Dashboard raised an uncaught exception')
+    assert.ok(body.trim(), 'Dashboard rendered an empty page')
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, 'Horizontal overflow')
+    if (offline) {
+      assert.match(body, /Dashboard unavailable/)
+      assert.equal(await page.getByRole('button', {name:'Retry'}).count(), 1)
+    } else {
+      assert.match(body, /Warehouse queue depth/)
+    }
     console.log(JSON.stringify({ width, offline, scrollWidth: await page.evaluate(() => document.documentElement.scrollWidth),
       bodyChars: body.length, errors, requests }))
   } finally {

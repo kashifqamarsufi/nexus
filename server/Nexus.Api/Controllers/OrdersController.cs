@@ -37,6 +37,9 @@ public class OrdersController(NexusDbContext db) : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateOrderDto body)
     {
+        if ((body.CustomerLat.HasValue || body.CustomerLng.HasValue) &&
+            !(body.CustomerLat is >= -90 and <= 90 && body.CustomerLng is >= -180 and <= 180))
+            return BadRequest(new { error = "Invalid destination coordinates" });
         var utc = DateTime.UtcNow;
         var order = new Order
         {

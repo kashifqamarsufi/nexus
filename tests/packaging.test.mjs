@@ -15,3 +15,14 @@ test('standalone package includes static and public assets', async () => {
     for (const dir of ['.next/static', 'public']) assert.equal(await readFile(join(cwd,'.next/standalone',dir,'fixture.txt'),'utf8'), dir)
   } finally { await rm(cwd, {recursive:true,force:true}) }
 })
+
+test('root ignore rules protect local secrets, database files and build outputs', () => {
+  const ignored = ['.env', 'client/.env.local', 'db/test.db-wal', 'db/test.db', '.next/server.js',
+    'client/dist/index.html', 'node_modules/pkg/index.js', 'server/Nexus.Api/obj/test.json']
+  for (const file of ignored) {
+    assert.equal(spawnSync('git', ['check-ignore', '--no-index', '--quiet', '--', file]).status, 0, file)
+  }
+  for (const file of ['.env.example', 'tests/packaging.test.mjs']) {
+    assert.equal(spawnSync('git', ['check-ignore', '--no-index', '--quiet', '--', file]).status, 1, file)
+  }
+})

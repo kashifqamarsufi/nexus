@@ -65,6 +65,19 @@ try
     if (released.Status != "idle" || released.TotalDeliveries != 1 || released.SuccessfulDeliveries != 1)
         throw new Exception("Completion counters or released reservation incorrect");
     if (await Assign(winner.Id) is not ConflictObjectResult) throw new Exception("Terminal order reassigned");
+    var trigger = sqlServer
+        ? "CREATE TRIGGER fail_assignment ON orders AFTER UPDATE AS BEGIN THROW 51000, 'fixture failure', 1; END"
+        : "CREATE TRIGGER fail_assignment BEFORE UPDATE ON orders BEGIN SELECT RAISE(ABORT, 'fixture failure'); END";
+    await db.Database.ExecuteSqlRawAsync(trigger);
+    try
+    {
+        await Assign(pending);
+        throw new Exception("Injected assignment failure was not observed");
+    }
+    catch (System.Data.Common.DbException error) when (error.Message.Contains("fixture failure")) { }
+    if ((await db.Drivers.AsNoTracking().SingleAsync()).Status != "idle" ||
+        (await db.Orders.AsNoTracking().SingleAsync(o => o.Id == pending)).Status != "pending")
+        throw new Exception("Failed assignment did not roll back both records");
     Console.WriteLine($"PASS {db.Database.ProviderName}: independent connections, single reservation, zero coordinates, ETA, replay, terminal guard");
 }
 finally

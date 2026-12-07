@@ -13,25 +13,25 @@ export function KPICards() {
       unit: 'orders',
       icon: Package,
       color: 'from-blue-500 to-cyan-500',
-      trend: '+12%',
+      trend: '',
       trendUp: true,
     },
     {
-      title: 'Fleet Success Rate',
-      value: kpis.fleetSuccessRate,
+      title: 'Arrivals delivered today',
+      value: kpis.fleetSuccessRate ?? "Unavailable",
       unit: '%',
       icon: TrendingUp,
       color: 'from-emerald-500 to-green-500',
-      trend: '+2.3%',
+      trend: '',
       trendUp: true,
     },
     {
       title: 'Missed Revenue Alert',
-      value: kpis.missedRevenue,
+      value: kpis.missedRevenue ?? "Unavailable",
       unit: '%',
       icon: AlertCircle,
       color: 'from-amber-500 to-orange-500',
-      trend: '-0.5%',
+      trend: '',
       trendUp: false,
     },
     {
@@ -46,7 +46,7 @@ export function KPICards() {
   ]
 
   return (
-    <div className="grid grid-cols-4 gap-4 p-4">
+    <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 p-4">
       {cards.map((card) => {
         const Icon = card.icon
         return (
@@ -61,7 +61,7 @@ export function KPICards() {
                   <span className="text-3xl font-bold text-white">
                     {typeof card.value === 'number' ? card.value.toLocaleString() : card.value}
                   </span>
-                  <span className="text-sm text-slate-400">{card.unit}</span>
+                  <span className="text-sm text-slate-400">{card.value !== 'Unavailable' && card.unit}</span>
                 </div>
               </div>
               <div className={`p-2 rounded-lg bg-gradient-to-br ${card.color}`}>

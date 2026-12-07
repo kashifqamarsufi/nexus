@@ -1,8 +1,11 @@
+import { authorize } from '@/lib/api-access'
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 
 // Simulate driver movement and GPS updates
 export async function POST(request: Request) {
+  const denied = authorize(request)
+  if (denied) return denied
   try {
     const body = await request.json()
     const { action } = body
@@ -129,39 +132,23 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Missing orderId' }, { status: 400 })
       }
 
-      const order = await db.order.findUnique({
-        where: { id: orderId },
-        include: { driver: true },
-      })
-
-      if (!order) {
-        return NextResponse.json({ error: 'Order not found' }, { status: 404 })
-      }
-
-      // Update order
-      await db.order.update({
-        where: { id: orderId },
-        data: {
-          status: 'delivered',
-          actualDeliveryAt: new Date(),
-        },
-      })
-
-      // Update driver
-      if (order.driverId) {
-        await db.driver.update({
-          where: { id: order.driverId },
-          data: {
-            status: 'idle',
-            totalDeliveries: { increment: 1 },
-            successfulDeliveries: { increment: 1 },
-          },
+      return await db.$transaction(async tx => {
+        const changed = await tx.order.updateMany({
+          where: { id: orderId, status: { in: ['assigned', 'picked_up'] }, driverId: { not: null } },
+          data: { status: 'delivered', actualDeliveryAt: new Date() },
         })
-      }
-
-      return NextResponse.json({
-        success: true,
-        message: `Order ${order.orderCode} delivered successfully`,
+        const order = await tx.order.findUnique({ where: { id: orderId } })
+        if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 })
+        if (!changed.count && order.status !== 'delivered') {
+          return NextResponse.json({ error: 'Order is not assigned for delivery' }, { status: 409 })
+        }
+        if (changed.count && order.driverId) {
+          await tx.driver.update({
+            where: { id: order.driverId },
+            data: { status: 'idle', totalDeliveries: { increment: 1 }, successfulDeliveries: { increment: 1 } },
+          })
+        }
+        return NextResponse.json({ success: true, replayed: !changed.count, message: `Order ${order.orderCode} delivered successfully` })
       })
     }
 
@@ -173,7 +160,9 @@ export async function POST(request: Request) {
 }
 
 // Get simulation status
-export async function GET() {
+export async function GET(request: Request) {
+  const denied = authorize(request)
+  if (denied) return denied
   try {
     const drivers = await db.driver.findMany({
       select: {

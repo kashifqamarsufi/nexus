@@ -25,7 +25,7 @@ public class KpisController(NexusDbContext db) : ControllerBase
 
         var pendingOrders = await db.Orders.CountAsync(o => o.Status == "pending");
 
-        var successRate = todayOrders > 0 ? successfulToday / (double)todayOrders * 100 : 97.5;
+        double? successRate = todayOrders > 0 ? successfulToday / (double)todayOrders * 100 : null;
 
         var activeOrders = await db.Orders.CountAsync(o =>
             o.Status == "assigned" || o.Status == "picked_up");
@@ -35,8 +35,8 @@ public class KpisController(NexusDbContext db) : ControllerBase
         return Ok(new
         {
             dailyLoad = todayOrders,
-            fleetSuccessRate = Math.Round(successRate * 10) / 10,
-            missedRevenue = Math.Round(pendingOrders / Math.Max(todayOrders, 1.0) * 100 * 10) / 10,
+            fleetSuccessRate = successRate is double rate ? Math.Round(rate, 1) : (double?)null,
+            missedRevenue = (double?)null,
             activeDrivers,
             totalDrivers = allDrivers,
             activeOrders,

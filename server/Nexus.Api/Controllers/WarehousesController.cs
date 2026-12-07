@@ -20,7 +20,7 @@ public class WarehousesController(NexusDbContext db) : ControllerBase
                 w.Lat,
                 w.Lng,
                 w.IsActive,
-                w.QueueDepth,
+                QueueDepth = db.Orders.Count(o => o.PickupWarehouseId == w.Id && o.Status == "pending"),
                 w.CreatedAt,
                 w.UpdatedAt,
                 _count = new

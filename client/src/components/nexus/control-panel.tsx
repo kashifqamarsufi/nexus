@@ -28,7 +28,7 @@ export function ControlPanel({
   }
 
   return (
-    <div className="fixed top-4 right-4 z-50 flex items-center gap-2">
+    <div className="relative flex-wrap p-2 lg:fixed lg:top-4 lg:right-4 z-50 flex items-center gap-2">
       {/* Simulation toggle */}
       <button
         onClick={() => setIsSimulating(!isSimulating)}

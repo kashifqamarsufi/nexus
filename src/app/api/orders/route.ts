@@ -1,7 +1,11 @@
+import { validPoint } from '@/lib/dispatch-geo'
+import { authorize } from '@/lib/api-access'
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 
-export async function GET() {
+export async function GET(request: Request) {
+  const denied = authorize(request)
+  if (denied) return denied
   try {
     const orders = await db.order.findMany({
       include: {
@@ -21,8 +25,13 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const denied = authorize(request)
+  if (denied) return denied
   try {
     const body = await request.json()
+    if ((body.customerLat != null || body.customerLng != null) && !validPoint(body.customerLat, body.customerLng)) {
+      return NextResponse.json({ error: 'Invalid destination coordinates' }, { status: 400 })
+    }
     const order = await db.order.create({
       data: {
         orderCode: body.orderCode || `ORD-${Date.now()}`,
