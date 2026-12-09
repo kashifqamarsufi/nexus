@@ -1,266 +1,179 @@
 # NEXUS
 
-**The Autonomous Intelligence Layer for Last-Mile Delivery**
+**Autonomous Dispatch & Last-Mile Delivery Intelligence**
 
-NEXUS is not a dispatch tool. It is the operating system for last-mile delivery — an AI platform that replaces human dispatcher decisions with a real-time ML scoring engine, and compounds in intelligence with every delivery it processes.
+A research-driven logistics engineering platform for reliable dispatch decisions, predictive delivery operations and hyperlocal intelligence.
 
-Every vertical. Every carrier type. Any last-mile operation that moves an order from a dispatch point to a door.
+Developed by [Kashif Qamar Sufi](https://github.com/kashifqamarsufi).
 
----
+> **Development status:** Stage 1 — core dispatch stabilization and engineering validation. The current implementation uses deterministic dispatch policies. Learned models, fleet optimization and operational learning are the next research stages, not deployed capabilities.
 
-## Why This Exists
+## Overview
 
-Last-mile dispatch is still largely manual. At the volume modern delivery networks operate — thousands of orders daily across dozens of zones — human dispatchers are the bottleneck. The problems compound: wrong driver in the wrong zone, no awareness of upcoming demand surges, delivery failures caught only after they escalate, parking time and building access delays invisible to any routing engine.
+Last-mile delivery is a dynamic decision problem. Driver availability, pickup readiness, geographic constraints, demand fluctuations and the final approach to a delivery address all affect whether an order can be fulfilled efficiently and on time.
 
-The fix is not a better dashboard for the dispatcher. The fix is removing the dispatcher bottleneck entirely — and replacing it with a system that gets smarter with every delivery it runs.
+NEXUS is designed to turn those signals into reliable, auditable dispatch decisions. Its architecture separates operational state and assignment transactions from predictive intelligence, optimization and the operator interface. The immediate objective is a trustworthy dispatch foundation; the longer-term objective is a platform that learns from observed delivery outcomes and coordinates heterogeneous delivery fleets.
 
-That is what NEXUS does.
+## Current implementation
 
----
-
-## The Core Platform
-
-### What It Does Today
-
-| Capability | Description |
-|---|---|
-| **Autonomous Driver Assignment** | ML scoring engine ranks every available driver against each incoming order in real time. Best driver auto-assigned in under 2 seconds. No human involved. |
-| **Predictive Demand Heatmaps** | XGBoost model predicts order volume by zone for the next 30, 60, and 120 minutes. Drivers repositioned before surges hit. |
-| **Hyperlocal Delivery Memory** | Every completed delivery records where the driver parked, walk time from parking to door, which entrance, building access delays, security wait times. Next driver assigned to the same area gets this intelligence automatically. |
-| **ML-Powered ETA Prediction** | Delivery time estimation that goes beyond Google Maps — includes learned parking search time, building access patterns, elevator delays, compound security time, and per-driver speed variance. |
-| **Real-Time Anomaly Detection** | Monitors every active delivery. Flags stalled drivers, SLA breaches, wrong-direction movement, vendor delays, and cluster failures before customers notice. |
-| **Dynamic Route Batching** | Groups 2 to 4 nearby orders into one driver trip when it saves time for everyone. Cuts fuel costs and fleet requirements at scale. |
-| **Multi-Warehouse Load Balancing** | When an order can be fulfilled from multiple dispatch points, NEXUS selects the one that produces the fastest overall outcome — not just the nearest. |
-| **DispatchIQ Dashboard** | Real-time operations interface — live driver map, order queue, demand heatmap overlay, anomaly alert feed, warehouse load monitor, autonomous assignment feed. |
-| **Driver Mobile App** | Three-screen app: order acceptance with ML ETA, live navigation with real-time rerouting, earnings and performance tracking. |
-| **Customer Tracking** | Live map link sent via SMS the moment a driver is assigned. Proactive delay notifications before customers call. |
-
----
+| Component | Engineering scope |
+| --- | --- |
+| DispatchIQ | Next.js operations interface for orders, drivers, assignment activity, maps, warehouses and operational metrics; a separate Vite client is retained for compatibility testing. |
+| Assignment policy | Deterministic weighted scoring using proximity, performance, rating, vehicle type and experience; candidate filtering checks availability, activity and fresh, valid location data. |
+| Reservation | Conditional database updates within transactions, pending-state validation, replay handling and rollback on assignment failure. |
+| ETA baseline | Straight-line driver-to-pickup and pickup-to-destination travel estimate at an assumed 30 km/h; learned ETA is explicitly unavailable. |
+| API access | Operator and reader credentials, write restrictions, and fixed proxy routing for local validation. |
+| Operational data | Prisma/SQLite and ASP.NET Core/EF Core SQL Server paths remain separate during compatibility validation. |
+| Simulation and observability | Synthetic delivery workflows, explicit unavailable measurements and dashboard recovery checks. Simulation does not constitute operational training data. |
+| Verification | Regression tests, independent database sessions, provider fixtures, production packaging checks, browser fixtures and GitHub Actions. |
 
 ## Architecture
 
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│                            NEXUS PLATFORM                           │
-│                                                                     │
-│  ┌──────────────┐    ┌─────────────────┐    ┌────────────────────┐  │
-│  │  DispatchIQ  │    │   Nexus API     │    │    ML Engine       │  │
-│  │  Dashboard   │◄──►│   (.NET / C#)   │◄──►│  (Python/FastAPI)  │  │
-│  │  (Next.js)   │    │                 │    │                    │  │
-│  │  /client     │    │  /server        │    │  /mini-services    │  │
-│  └──────────────┘    └────────┬────────┘    └────────────────────┘  │
-│                               │                                     │
-│                    ┌──────────▼──────────┐                          │
-│                    │    PostgreSQL        │                          │
-│                    │    + PostGIS         │                          │
-│                    │    (Supabase)        │                          │
-│                    │    /prisma           │                          │
-│                    └─────────────────────┘                          │
-│                                                                     │
-│  ┌─────────────────────────────────────────────────────────────┐    │
-│  │           WebSocket Layer — /examples/websocket             │    │
-│  │   Live driver positions · Order state · Anomaly alerts      │    │
-│  └─────────────────────────────────────────────────────────────┘    │
-│                                                                     │
-│                    Caddy reverse proxy — /Caddyfile                 │
-└─────────────────────────────────────────────────────────────────────┘
+### Current engineering foundation
+
+```mermaid
+flowchart TD
+    UI[DispatchIQ - Next.js] --> API[Next.js API routes]
+    VC[Vite compatibility client] --> NET[ASP.NET Core API]
+    API --> POLICY[Eligibility and deterministic scoring]
+    NET --> POLICY2[Equivalent .NET dispatch policy]
+    POLICY --> TX[Transactional reservation]
+    POLICY2 --> TX2[EF Core transaction]
+    TX --> DB[(Prisma / SQLite)]
+    TX2 --> SQL[(SQL Server)]
+    API --> OBS[Orders, drivers, assignments and metrics]
+    NET --> OBS
 ```
 
-**Every folder in this repository maps directly to a platform component.** Nothing is throwaway scaffold — this is the foundation the full system is built on.
+The current data paths are validated separately; they are not a single shared production database. The proposed consolidation makes ASP.NET Core the authoritative operational writer, Next.js the operator interface and PostgreSQL/PostGIS the spatial persistence layer. No live dual-write architecture is intended. See the [platform ownership decision](docs/adr/0001-platform-ownership.md).
 
-| Folder | Component | Purpose |
-|---|---|---|
-| `client/` + `src/` | DispatchIQ Dashboard | Next.js/TypeScript operations interface |
-| `server/Nexus.Api` | Nexus API | .NET/C# REST backend, dispatch orchestration |
-| `mini-services/` | ML Engine | Python/FastAPI microservices for all four models |
-| `prisma/` | Data Layer | PostgreSQL schema, migrations, geospatial queries |
-| `examples/websocket` | Real-Time Layer | WebSocket foundation for live dispatch state |
-| `Caddyfile` | Infrastructure | Reverse proxy, HTTPS termination |
+### Target intelligence architecture
 
----
-
-## ML Pipeline
-
-### Model 1 — Assignment Scoring
-XGBoost regressor scoring every available driver against each incoming order. Highest-scoring driver is auto-assigned. Retrains continuously on real delivery outcomes.
-
-```python
-features = [
-    'driver_proximity_km',
-    'driver_current_load',
-    'driver_historical_completion_rate',
-    'zone_familiarity_score',
-    'current_traffic_index',
-    'time_of_day_encoding',
-    'order_priority_weight'
-]
-# Output: ranked driver list → auto-assign top scorer
+```mermaid
+flowchart LR
+    O[Orders and telemetry] --> F[Decision-time features]
+    F --> I[Versioned prediction service]
+    I --> P[Constraint-aware assignment and routing]
+    P --> A[Operational API validates and commits]
+    A --> E[Delivery outcome and event history]
+    E --> T[Offline training and evaluation]
+    T --> G{Promotion gate}
+    G -->|Validated candidate| I
+    G -->|No improvement or unsafe| K[Retain existing policy]
 ```
 
-### Model 2 — Demand Heatmap
-Zone-level order volume prediction across 30/60/120-minute windows. Trained on historical order patterns, time features, and local demand signals. Feeds proactive driver pre-positioning before surges occur.
+This target architecture is planned. The operational API, not a model, owns final assignment feasibility and state transitions.
 
-### Model 3 — ETA Prediction
-Goes beyond route distance and traffic. Learns the hidden time costs that Google Maps cannot know: parking search time per zone, building access patterns per location type, compound security delays, elevator time, per-driver speed variance by zone and time of day.
+## Intelligence roadmap
 
-Standard GPS ETA error: ±8–12 minutes. NEXUS ML ETA error after training on real delivery data: ±3–5 minutes. That precision is a direct product differentiator.
+| Module | Planned approach | Evaluation |
+| --- | --- | --- |
+| Assignment and fleet optimization | Calibrated completion risk and incremental service cost; constrained matching and pickup-delivery routing with feasible fallbacks. | On-time delivery, unserved orders, distance, latency, workload distribution and constraint violations. |
+| Demand forecasting | Zone-level order arrivals at 30-, 60- and 120-minute horizons; seasonal and count-model baselines before learned models. | Rolling-origin MAE, WAPE where defined, interval coverage and repositioning benefit. |
+| ETA and hyperlocal memory | Route-time baseline plus learned residuals for parking, walking, access and service delays; cold-start fallback and uncertainty intervals. | MAE, tail errors, calibration, cold-start performance and feature ablations. |
+| Anomaly detection | Stalled drivers, impending SLA breaches, wrong-direction movement, pickup delay and clustered failures; rules before learned detectors. | Episode-level precision/recall, detection delay, false alerts and safe operator handling. |
+| Continuous improvement | Provenance-aware outcome capture, chronological splits, versioned artifacts, shadow evaluation and gated promotion with rollback. | Reproducible comparisons against known-good baselines and operational safety constraints. |
 
-### Model 4 — Anomaly Detection
-Five detection rules running in real time across every active delivery:
-- **Driver stalled** — no movement for 8+ minutes
-- **SLA breach imminent** — ETA exceeds promised window by 10+ minutes
-- **Wrong direction** — driver moving away from destination for 2+ consecutive pings
-- **Vendor delay** — driver stationary at pickup for 2× normal wait time
-- **Cluster failure** — 3+ deliveries in same zone failed in past 30 minutes (signals road closure or major incident)
+Model selection is empirical. XGBoost, simpler statistical models and optimization methods are candidates, not assumptions of superiority. Unselected driver outcomes must not be treated as observed labels, and simulated data must remain distinguishable from real operational evidence.
 
----
+## Engineering validation
 
-## The Compounding Intelligence Layer
+The Stage 1 branch records the following verified engineering checkpoints:
 
-This is what separates NEXUS from every other dispatch platform.
+- Seven Node regressions passed at application checkpoint `35c42fd`, covering packaging, proxy, geography and access controls.
+- Prisma/SQLite reservation fixtures used independent processes and connections. A single available driver was reserved at most once; repeated assignment, terminal-state rejection and forced-write rollback were exercised.
+- EF Core provider fixtures passed locally on SQLite and on hosted Windows with SQL Server LocalDB, including reservation and rollback behavior and completion replay protection.
+- Both frontend production builds passed. Six browser fixture cases exercised empty data and unavailable services at 390, 768 and 1440 pixel viewports.
+- The packaged Next.js HTTP check exercised the dashboard, authenticated reads, denied writes and unavailable revenue measurements against a disposable database.
+- The Stage 1 GitHub Actions run for revision `2c22694` completed successfully.
 
-Every delivery NEXUS processes generates labeled training data automatically. Driver assigned, score given, actual outcome recorded — delivery time, completion status, ETA accuracy, parking location, walk time, building access delay. Zero human labeling effort required.
+[Progress and commands](docs/PROGRESS.md) · [Stage 0 baseline](docs/evidence/FINAL_VERIFICATION.md) · [Dependency review](docs/evidence/DEPENDENCY_ADVISORIES.md) · [Stage 1 CI run](https://github.com/kashifqamarsufi/nexus/actions/runs/47899523406)
 
+These are engineering and fixture results, not real fleet throughput, learned-model accuracy or measured commercial savings. A green CI run does not establish production readiness.
+
+## Technology stack
+
+| Layer | Current stack |
+| --- | --- |
+| Operator interface | Next.js 16, React 19, TypeScript, Tailwind CSS, shadcn/ui, Leaflet, Recharts |
+| Compatibility interface | React / Vite |
+| Operational services | Next.js route handlers, ASP.NET Core / C# (.NET 8) |
+| Persistence | Prisma / SQLite; EF Core / SQL Server |
+| Tooling and infrastructure | Bun, Node.js, Caddy, GitHub Actions |
+| Planned intelligence | Python, FastAPI, scikit-learn, XGBoost and constrained optimization |
+| Planned spatial storage | PostgreSQL / PostGIS |
+
+## Repository layout
+
+```text
+src/                         Next.js operator interface and API routes
+client/                      Vite compatibility client
+server/Nexus.Api/            ASP.NET Core operational API
+server/Nexus.ProviderChecks/ Database provider integration fixtures
+prisma/                      SQLite schema and synthetic seed data
+mini-services/               Reserved service area for future intelligence
+examples/websocket/          Experimental WebSocket example, not a production event bus
+scripts/                     Portable standalone packaging
+tests/                      Regression and packaged HTTP checks
+docs/                       Architecture, research plan and engineering evidence
+.github/workflows/           Stage 1 CI
 ```
-Order processed
-→ Outcome recorded automatically
-→ New labeled training data generated
-→ Models retrain on expanded dataset
-→ Next assignment more accurate than the last
-→ Repeat — forever
-```
 
-After 1 million deliveries, NEXUS knows things no human dispatcher ever could. Driver A performs 23% better in Zone 7 on Friday evenings. A particular compound security guard takes 4 minutes, not 45 seconds. The parking lot near that tower is always full between 7pm and 9pm — the street 200 meters north has reliable spots. Demand in Zone 3 spikes 40 minutes after a nearby stadium event ends.
+## Local development and verification
 
-These patterns only emerge from real delivery data at scale. The platform cannot be replicated by a competitor starting from scratch — they do not have the accumulated operational intelligence. **NEXUS gets smarter every single day it runs.**
+Use the active validation branch. The original `main` branch is retained as the baseline.
 
----
-
-## The Hyperlocal Knowledge Graph
-
-As NEXUS processes deliveries across a city, it builds something that has never existed before: a **ground-truth map of physical delivery reality at the last foot of every address.**
-
-Not roads. Not traffic. The actual human experience of delivering to a specific building on a specific street:
-
-- Which parking spot is reliably available at 9pm on Thursdays near Building 47
-- Which entrance gate gets you to the elevator fastest
-- Which security guard takes 4 minutes and which takes 45 seconds
-- Which elevator is broken on weekends
-- Which customer is always home and which one never answers
-- Exactly how long the walk from the nearest parking to the third-floor unit actually takes
-
-After millions of deliveries across hundreds of buildings in a city, this becomes a proprietary **physical world knowledge graph** that no competitor can replicate without running those same deliveries themselves.
-
-This asset has value far beyond dispatch:
-
-- Real estate developers deciding where to open a dark store or logistics hub
-- Urban planners modelling pedestrian and vehicle flow
-- Autonomous vehicle companies that need hyperlocal physical environment data
-- Insurance underwriters pricing fleet policies based on real route risk data
-- Municipal governments modelling infrastructure investment
-
-The dispatch business generates this knowledge graph as a byproduct. The knowledge graph becomes a standalone data product. **This is the second business inside the first one.**
-
----
-
-## Platform Vision — Beyond Dispatch
-
-### NEXUS Predict — Demand Intelligence as a Product
-The demand data NEXUS accumulates tells a story far beyond delivery operations. Zone-level order volume, timing patterns, density maps, surge triggers — this is location intelligence that retail chains, property developers, brand marketers, and venture investors will pay for independently of the dispatch platform.
-
-### Driver Financial Layer — Gig Economy Infrastructure
-A NEXUS driver performance score — verified delivery count, completion rate, ETA accuracy, customer ratings across thousands of real orders — is the most credible employment and creditworthiness signal in the gig economy. Banks in emerging markets cannot lend to gig workers because there is no reliable income or performance data. NEXUS has exactly that data. Partner with fintech lenders: NEXUS provides the verified performance layer, lenders provide the capital. Drivers access vehicle financing, health insurance, and credit lines based on real operational history. NEXUS earns a transaction fee on every financial product enabled by its data.
-
-### Autonomous Vehicle Orchestration — Own the Transition
-Every autonomous vehicle company is building the vehicle. Nobody is building the universal dispatch brain that coordinates mixed fleets of human drivers, ground delivery robots, and drones simultaneously across a city in real time. That coordination problem — deciding whether this order goes to a motorcycle 800 meters away, a ground robot 400 meters away but slower, or a drone 200 meters away but weather-restricted — is an extraordinarily hard ML problem. NEXUS is positioned to solve it because the dispatch intelligence foundation is already being built. The same scoring engine that ranks human drivers extends naturally to rank any physical delivery agent.
-
----
-
-## Stack
-
-**Frontend — DispatchIQ**
-- Next.js 14 (App Router), TypeScript, Tailwind CSS, shadcn/ui
-
-**Backend — Nexus API**
-- .NET / C#, Prisma ORM, PostgreSQL + PostGIS
-
-**ML Engine**
-- Python, FastAPI, XGBoost, scikit-learn
-
-**Infrastructure**
-- Supabase (database), Railway (API + ML services), Vercel (dashboard), Caddy (reverse proxy)
-
----
-
-## Getting Started
-
-```bash
-git clone https://github.com/kashifqamarsufi/nexus.git
+```powershell
+git clone --branch nexus/research-validation https://github.com/kashifqamarsufi/nexus.git
 cd nexus
-
-# Frontend — DispatchIQ dashboard
-bun install
-bun dev
-
-# Backend — Nexus API
-cd server/Nexus.Api
-dotnet restore
-dotnet run
+bun install --frozen-lockfile --ignore-scripts
+$env:DATABASE_URL = 'file:./ci.db'
+bun run db:generate
 ```
 
-Environment variables:
+Use a **disposable local database**, never an operational database, for fixtures and seed data. Configure distinct private `NEXUS_OPERATOR_PASSWORD` and `NEXUS_READER_PASSWORD` environment variables in the service process. The local role usernames are `operator` and `reader`. Missing credentials disable the corresponding role. Keep services on loopback or behind reviewed HTTPS configuration.
 
+```powershell
+node --test tests/packaging.test.mjs tests/proxy.test.mjs tests/geo.test.mjs tests/access.test.mjs
+bun tests/sqlite-reservation.ts
+dotnet run --project server/Nexus.ProviderChecks
+bun run build
+node tests/packaged-http.mjs
 ```
-DATABASE_URL=
-SUPABASE_URL=
-SUPABASE_ANON_KEY=
-ML_SERVICE_URL=
+
+For SQL Server LocalDB verification (Windows, with the required instance available):
+
+```powershell
+dotnet run --project server/Nexus.ProviderChecks -- --localdb
 ```
 
----
+The .NET operational service requires its own configured SQL Server connection. The Vite client has a separate lockfile and build. Consult the [progress ledger](docs/PROGRESS.md) and [environment notes](docs/LOCAL_ENVIRONMENT.md) for provider, browser and build prerequisites. The commands above describe the published validation workflow; exact setup depends on local tool versions.
 
-## Build Status
+## Delivery roadmap
 
-| Component | Status |
-|---|---|
-| Project architecture & stack | ✅ Complete |
-| Next.js frontend scaffold | ✅ Complete |
-| .NET API with Prisma schema | ✅ Complete |
-| WebSocket real-time layer | ✅ Complete |
-| Assignment scoring model | 🔄 In progress |
-| Demand heatmap model | 🔄 In progress |
-| ETA prediction + hyperlocal memory | 🔄 In progress |
-| Anomaly detection engine | 🔄 In progress |
-| DispatchIQ live dashboard | 🔄 In progress |
-| Driver mobile app | ⏳ Planned — Phase 3 |
-| Knowledge graph data layer | ⏳ Planned — Phase 3 |
-| NEXUS Predict data product | ⏳ Planned — Phase 4 |
-| Driver financial layer | ⏳ Planned — Phase 4 |
-| Autonomous vehicle orchestration | ⏳ Planned — Phase 5 |
+| Stage | Objective |
+| --- | --- |
+| 0 | Baseline audit, requirements and reproducibility ledger |
+| 1 — current | Reliable dispatch, transactional state, truthful metrics, access control and build/browser stabilization |
+| 2–3 | Consolidate operational storage and contracts; build deterministic simulation and provenance-aware ingestion |
+| 4–7 | Validate ETA, constrained dispatch, demand forecasting and anomaly detection |
+| 8–9 | Integrate operational event flows and gated continuous learning |
+| 10–11 | Driver/customer workflows, security hardening, load and recovery checks; authorized pilot preparation |
+| 12–14 | Tenant isolation, hyperlocal knowledge, commercial data products and mixed-fleet research |
 
----
+The longer-term platform vision includes hyperlocal delivery memory, aggregated demand intelligence, carrier coordination, privacy-preserving financial partnerships and orchestration across human drivers, robots and drones. These are proposed extensions, subject to data rights, operational validation and applicable safety and regulatory requirements.
 
-## Expansion Roadmap
+## Research and engineering documentation
 
-**Phase 1 — Core Platform**
-Working end-to-end dispatch: order in → ML scores → driver assigned → ETA predicted → anomaly monitored. Deployable prototype with live dashboard.
+- [Technical audit](docs/TECHNICAL_AUDIT.md)
+- [Requirements traceability](docs/REQUIREMENTS_TRACEABILITY.md)
+- [ML architecture](docs/ML_ARCHITECTURE.md)
+- [Research methodology](docs/RESEARCH_METHODOLOGY.md)
+- [Data ingestion](docs/DATA_INGESTION_SPEC.md)
+- [Frontend design](docs/FRONTEND_DESIGN_SPEC.md)
+- [Staged implementation plan](docs/STAGED_IMPLEMENTATION_PLAN.md)
+- [Test and validation plan](docs/TEST_AND_VALIDATION_PLAN.md)
+- [Progress and verification](docs/PROGRESS.md)
+- [Security](SECURITY.md)
 
-**Phase 2 — Intelligence**
-All four ML models trained and running. Hyperlocal delivery memory accumulating. ETA accuracy demonstrably better than Google Maps baseline.
-
-**Phase 3 — Automation**
-Zero human dispatcher needed. Multi-tenant SaaS infrastructure. Driver app live. Customer tracking portal live. First paying operator.
-
-**Phase 4 — Platform**
-NEXUS Predict launched as standalone data product. Driver financial layer pilot in one market. Multi-region infrastructure. Global carrier marketplace.
-
-**Phase 5 — Infrastructure**
-Autonomous vehicle and drone orchestration layer. 15+ countries. The universal dispatch brain for mixed-fleet last-mile operations worldwide.
-
----
-
-## Author
-
-Kashif Qamar — [@kashifqamarsufi](https://github.com/kashifqamarsufi)
-
----
+NEXUS prioritizes verifiable dispatch behavior, reproducible evaluation and safe model adoption over unsupported performance claims. No production deployment, trained-model advantage or commercial outcome is claimed at the current stage.
