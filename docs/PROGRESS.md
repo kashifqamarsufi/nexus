@@ -1,14 +1,10 @@
-# Stage 0 handoff
+# Engineering progress
 
-Stage 0 audit and planning prepared for final review with runtime and product blockers recorded in evidence/BASELINE.md and KNOWN_ISSUES.md. Stage 1 awaits explicit authorization. Resume by checking git status, branch, evidence and the Stage 1 sequence in STAGED_IMPLEMENTATION_PLAN.md. Keep the original branch heads and confidential attachments separate from audit artifacts.
+## Stage 0 baseline
 
-The client build reproduced byte-for-byte, the .NET project compiled, and the alternative Next build served synthetic reads. Runtime parity remains open because LocalDB is absent. The default Next build command, independent root type check, Vite lint and dashboard failure handling all require follow-up. No measured production or ML outcome. Only engineering documentation and the browser evidence harness were added.
+The client build reproduced byte-for-byte, the .NET project compiled, and the alternative Next build served synthetic reads. LocalDB was unavailable on the audit machine. The default Next build, root type check, Vite lint and dashboard failure handling required follow-up. The audit produced no measured production or ML outcomes.
 
-Deliverables: root AGENTS.md and SECURITY.md; docs/TECHNICAL_AUDIT.md, REQUIREMENTS_TRACEABILITY.md, RESEARCH_METHODOLOGY.md, STAGED_IMPLEMENTATION_PLAN.md, TEST_AND_VALIDATION_PLAN.md, FRONTEND_DESIGN_SPEC.md, DATA_INGESTION_SPEC.md, ML_ARCHITECTURE.md, LOCAL_ENVIRONMENT.md, DEPENDENCY_AND_INTEGRATION_MATRIX.md, PROGRESS.md, KNOWN_ISSUES.md; docs/adr/0001-platform-ownership.md and docs/evidence/{BASELINE.md,browser-baseline.cjs}. Use git log -1 on the audit branch for the local documentation commit.
-
-The final acceptance rerun, correction history, scope of simulated observations and environmental blockers are indexed in evidence/FINAL_VERIFICATION.md. The runtime remains at the original application baseline.
-
-The final publication adds evidence/FINAL_VERIFICATION.md and evidence/DEPENDENCY_ADVISORIES.md to the 17 paths above. The public history starts at the original application baseline to preserve the owner's confidentiality decision. Obtain the published revision with git rev-parse nexus/research-validation and compare with git ls-remote origin refs/heads/nexus/research-validation.
+See [baseline evidence](evidence/BASELINE.md), [final verification](evidence/FINAL_VERIFICATION.md), [dependency advisories](evidence/DEPENDENCY_ADVISORIES.md) and [known issues](KNOWN_ISSUES.md) for the original commands, failures and limitations.
 
 ## Stage 1 packaging checkpoint
 
@@ -40,6 +36,6 @@ Set `DATABASE_URL` to a disposable SQLite URL such as `file:./ci.db` for Prisma 
 
 At application checkpoint `35c42fde73eb63264224f738b608017f814a5853`, seven Node regressions passed locally, both SQLite harnesses passed, the two frontend builds passed and the six Edge fixture cases passed. Hosted Windows also passed both EF runs, including the SQL Server LocalDB transaction and rollback fixture. The built standalone Next server passed an additional local HTTP check against a disposable database. After a production build run `node tests/packaged-http.mjs` to exercise the packaged dashboard, authenticated database read, denied write and unavailable revenue measurement.
 
-## Governance review after Stage 1
+## Stage 1 review gate
 
-The clean development branch advanced from the original Stage 1 verification SHA through four owner commits to `32d7592e0bd59c842c0a59441326609de9c566bf`. The governance review covers commit identity, publication authority, branch protections and confidential-material handling. See AGENTS.md for permanent instructions and docs/REPOSITORY_GOVERNANCE_AUDIT.md for the historical attribution and protection inventory. Stage 1 remains at its review gate.
+All five CI jobs passed on `2c2269421b0ff86fcdc5412922d58c1726cbc98f`, including Windows SQL Server LocalDB, the packaged-server HTTP checks and browser recovery after simulated API outages. The ETA uses both straight-line legs at an assumed 30 km/h. Field accuracy remains unmeasured. Access control assumes one operator database per deployment. [Stage 1 verification run](https://github.com/kashifqamarsufi/nexus/actions/runs/47899523406)
