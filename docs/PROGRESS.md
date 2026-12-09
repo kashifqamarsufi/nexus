@@ -39,3 +39,5 @@ At application checkpoint `35c42fde73eb63264224f738b608017f814a5853`, seven Node
 ## Stage 1 review gate
 
 All five CI jobs passed on `2c2269421b0ff86fcdc5412922d58c1726cbc98f`, including Windows SQL Server LocalDB, the packaged-server HTTP checks and browser recovery after simulated API outages. The ETA uses both straight-line legs at an assumed 30 km/h. Field accuracy remains unmeasured. Access control assumes one operator database per deployment. [Stage 1 verification run](https://github.com/kashifqamarsufi/nexus/actions/runs/47899523406)
+
+Stage 1 follow-up reproduced a module lookup failure from a checkout path containing spaces and Ω, and a 401 response to valid mixed-case Basic credentials. The packaging regression now runs the helper from that path using Node file URL conversion. Both APIs accept case-insensitive Basic scheme names. Seven local regression tests passed after correction. The traceability table now identifies assignment as R02 and ETA as R03.

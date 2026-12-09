@@ -5,7 +5,7 @@ const digest = (text: string) => createHash('sha256').update(text).digest()
 // Each deployment and its credentials are scoped to one operator database.
 export function authorize(request: Request): Response | null {
   const header = request.headers.get('authorization') ?? ''
-  const credential = header.startsWith('Basic ') ? Buffer.from(header.slice(6),'base64').toString('utf8') : ''
+  const credential = /^Basic /i.test(header) ? Buffer.from(header.slice(6),'base64').toString('utf8') : ''
   const split = credential.indexOf(':')
   const role = credential.slice(0, split)
   const expected = role === 'operator' ? process.env.NEXUS_OPERATOR_PASSWORD :
