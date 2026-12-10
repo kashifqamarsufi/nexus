@@ -93,7 +93,7 @@ function MapEvents() {
   return null
 }
 
-export function LiveMap() {
+export function LiveMap({operational}: {operational: boolean}) {
   const { drivers, warehouses, heatmapVisible, selectedDriver, setSelectedDriver } = useNexusStore()
 
   // Riyadh center
@@ -107,10 +107,10 @@ export function LiveMap() {
         className="h-full w-full"
         zoomControl={false}
       >
-        <TileLayer
+        {!operational && <TileLayer
           attribution='&copy; <a href="https://carto.com/">CARTO</a>'
           url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-        />
+          />}
         <MapEvents />
 
         {/* Warehouses */}
@@ -152,16 +152,16 @@ export function LiveMap() {
                   <br />
                   Status: {driver.status}
                   <br />
-                  Speed: {driver.speed.toFixed(0)} km/h
+                  Speed: {driver.speed == null ? 'Unavailable' : driver.speed.toFixed(0) + ' km/h'}
                   <br />
-                  Score: {driver.performanceScore}
+                  Score: {driver.performanceScore ?? 'Unavailable'}
                 </div>
               </Popup>
             </Marker>
           ))}
 
         {/* Heatmap overlay */}
-        {heatmapVisible && (
+        {!operational && heatmapVisible && (
           <>
             {/* Simulated demand zones */}
             <Circle
@@ -238,7 +238,7 @@ export function LiveMap() {
             </div>
             <div className="flex justify-between">
               <span className="text-slate-400">Rating:</span>
-              <span className="text-white">⭐ {selectedDriver.rating}</span>
+              <span className="text-white">{selectedDriver.rating ?? 'Unrated'}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-400">Deliveries:</span>
@@ -246,7 +246,7 @@ export function LiveMap() {
             </div>
             <div className="flex justify-between">
               <span className="text-slate-400">Score:</span>
-              <span className="text-cyan-400 font-semibold">{selectedDriver.performanceScore}</span>
+              <span className="text-cyan-400 font-semibold">{selectedDriver.performanceScore ?? 'Unavailable'}</span>
             </div>
           </div>
         </div>

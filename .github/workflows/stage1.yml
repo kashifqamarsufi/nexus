@@ -38,6 +38,7 @@ jobs:
           node ../../docs/evidence/browser-baseline.cjs
         working-directory: client/dist
   ef-provider:
+    needs: next-production
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -47,7 +48,16 @@ jobs:
       - run: dotnet restore server/Nexus.ProviderChecks -p:NuGetAuditMode=all "-warnaserror:NU1903,NU1904"
       - run: dotnet run --project server/Nexus.ProviderChecks
       - run: sqllocaldb start MSSQLLocalDB
-      - run: dotnet run --project server/Nexus.ProviderChecks -- --localdb
+      - uses: actions/download-artifact@v4
+        with:
+          name: legacy-policy-results
+          path: ${{ runner.temp }}
+      - run: dotnet run --project server/Nexus.ProviderChecks -- --localdb --policy-fixtures tests/assignment-parity.json "${{ runner.temp }}/policy-results.json" --export-fixture "${{ runner.temp }}/localdb-synthetic.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: disposable-localdb-fixture
+          path: ${{ runner.temp }}/localdb-synthetic.json
+          retention-days: 1
   next-production:
     runs-on: windows-latest
     steps:
@@ -69,3 +79,62 @@ jobs:
         env:
           DATABASE_URL: 'file:./ci.db'
       - run: node tests/packaged-http.mjs
+      - run: bun tests/legacy-policy.ts "${{ runner.temp }}/policy-results.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: legacy-policy-results
+          path: ${{ runner.temp }}/policy-results.json
+          retention-days: 1
+
+  operational-platform:
+    needs: ef-provider
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgis/postgis:16-3.5
+        env:
+          POSTGRES_PASSWORD: disposable-ci
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: disposable-ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.4'
+      - uses: actions/download-artifact@v4
+        with:
+          name: disposable-localdb-fixture
+          path: ${{ runner.temp }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: legacy-policy-results
+          path: ${{ runner.temp }}
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run db:generate
+      - run: dotnet build server/Nexus.Api
+      - run: node tests/sqlite-snapshot.mjs "$RUNNER_TEMP/prisma-synthetic.json"
+      - run: python3 tests/postgis-platform.py
+        env:
+          NEXUS_POLICY_REFERENCE: ${{ runner.temp }}/policy-results.json
+          NEXUS_LEGACY_SNAPSHOT: ${{ runner.temp }}/localdb-synthetic.json
+      - run: bun run build
+      - run: npm install --prefix "$RUNNER_TEMP/browser-tools" playwright@1.62.1 --no-save
+      - run: "$RUNNER_TEMP/browser-tools/node_modules/.bin/playwright install --with-deps chromium"
+      - run: python3 tests/postgis-platform.py --browser
+        env:
+          NEXUS_POLICY_REFERENCE: ${{ runner.temp }}/policy-results.json
+          NEXUS_LEGACY_SNAPSHOT: ${{ runner.temp }}/prisma-synthetic.json
+          NEXUS_BROWSER_CHANNEL: chromium
+          NODE_PATH: ${{ runner.temp }}/browser-tools/node_modules

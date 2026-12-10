@@ -1,4 +1,8 @@
-# Proposed platform ownership
+# Operational platform ownership
+
+Stage 2 keeps the executable in `Nexus.Api`. Its `Nexus.Operational` library implements the PostgreSQL transactions, migrations and HTTP contracts. The dashboard uses a fixed loopback upstream. The legacy SQLite writer requires explicit fixture mode. The legacy .NET host also requires a development environment and a named disposable LocalDB database.
+
+Canonical dispatch ranks all eligible drivers using the verified ASP.NET weighted score. It compares the score rounded to two decimal places using midpoint-to-even rounding, then compares identifiers with `StringComparer.Ordinal`. This preserves the legacy ranking of near-equal raw scores. Geographic radius filters apply only to explicit map searches. Nearest-driver matching remains a Stage 5 experimental comparison. An open offer reserves the driver. Acceptance retains the reservation, and rejection or expiry releases it. An authorized operator can request a specific eligible driver.
 
 Choose Next.js as the operator shell and ASP.NET Core as the only operational writer after parity. Keeping Vite alone simplifies static hosting, but leaves the root route consumers to migrate. Keeping Next handlers as a second writer leaves eligibility, idempotency and transaction policy duplicated. Capture both legacy contracts before changing ownership. Compare read ordering, nullability, error semantics, decision fields and DB mutations on identical synthetic fixtures. Roll back the reader switch per route. Never dual-write live decisions.
 

@@ -11,6 +11,10 @@ test('single-operator database access is closed by default and role limited', ()
   }})
   delete process.env.NEXUS_OPERATOR_PASSWORD
   delete process.env.NEXUS_READER_PASSWORD
+  delete process.env.NEXUS_LEGACY_FIXTURE
+  assert.equal(authorize(make('GET','operator'))?.status,410)
+  process.env.NEXUS_LEGACY_FIXTURE='1'
+  process.env.DATABASE_URL='file:./fixture.db'
   assert.equal(authorize(make('GET','operator'))?.status,401)
   process.env.NEXUS_READER_PASSWORD=secret
   assert.equal(authorize(make('GET','reader')),null)

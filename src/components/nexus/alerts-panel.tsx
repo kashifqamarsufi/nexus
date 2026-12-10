@@ -35,14 +35,15 @@ const alertTypeLabels: Record<string, string> = {
   cluster_failure: 'Cluster Failure',
 }
 
-export function AlertsPanel() {
+export function AlertsPanel({api}: {api: string}) {
   const { alerts, setAlerts, resolveAlert } = useNexusStore()
 
   // Fetch alerts
   useEffect(() => {
     const fetchAlerts = async () => {
       try {
-        const res = await fetch('/api/alerts')
+        const res = await fetch(api + '/alerts')
+        if (!res.ok) throw new Error('Alerts unavailable')
         const data = await res.json()
         setAlerts(data)
       } catch (error) {
@@ -50,15 +51,17 @@ export function AlertsPanel() {
       }
     }
     fetchAlerts()
-  }, [setAlerts])
+  }, [api, setAlerts])
 
   const handleResolve = async (alertId: string) => {
     try {
-      await fetch('/api/alerts', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+      const canonical = api === '/api/v1'
+      const response = await fetch(canonical ? api + '/alerts/' + encodeURIComponent(alertId) + '/resolve' : '/api/alerts', {
+        method: canonical ? 'POST' : 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
         body: JSON.stringify({ id: alertId }),
       })
+      if (!response.ok) throw new Error('Alert resolution unavailable')
       resolveAlert(alertId)
     } catch (error) {
       console.error('Failed to resolve alert:', error)

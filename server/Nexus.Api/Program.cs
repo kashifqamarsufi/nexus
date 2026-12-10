@@ -1,8 +1,22 @@
 using System.Text.Json.Serialization;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Nexus.Api.Data;
 
 var builder = WebApplication.CreateBuilder(args);
+if (builder.Configuration.GetConnectionString("Operations") is not null)
+{
+    await Nexus.Operational.OperationalHost.Run(builder, args);
+    return;
+}
+
+if (!args.Contains("--legacy-fixture") || !builder.Environment.IsDevelopment())
+    throw new InvalidOperationException("Configure the Operations connection to run NEXUS.");
+var fixture = new SqlConnectionStringBuilder(builder.Configuration.GetConnectionString("DefaultConnection"));
+if (!fixture.DataSource.Equals(@"(localdb)\MSSQLLocalDB", StringComparison.OrdinalIgnoreCase)
+    || !fixture.InitialCatalog.StartsWith("NexusFixture_", StringComparison.Ordinal)
+    || fixture.AttachDBFilename.Length != 0 || !fixture.IntegratedSecurity)
+    throw new InvalidOperationException("The legacy fixture requires a named NexusFixture_ database in LocalDB.");
 
 builder.Services.AddControllers()
     .AddJsonOptions(o =>
@@ -33,8 +47,8 @@ var app = builder.Build();
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<NexusDbContext>();
-    await db.Database.EnsureCreatedAsync();
-    await DbSeeder.SeedAsync(db);
+    if (await db.Database.EnsureCreatedAsync())
+        await DbSeeder.SeedAsync(db);
 }
 
 app.UseCors();

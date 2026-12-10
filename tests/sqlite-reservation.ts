@@ -3,6 +3,7 @@ import { mkdtempSync, closeSync, openSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+process.env.NEXUS_LEGACY_FIXTURE = '1'
 if (process.argv[2] === 'assign') {
   const { POST } = await import('../src/app/api/assign/route')
   const response = await POST(new Request('http://localhost/api/assign', {

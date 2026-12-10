@@ -31,3 +31,12 @@ Status describes the requirement as a whole. Source paths name the existing evid
 | Operational metrics | Warehouse queue depth counts pending orders. Dispatch events come from successful assignments during the session. Missed revenue is unavailable and the heatmap is identified as simulated. |
 | R13 access | The two-role deployment model scopes access to one operator database per service. The loopback proxy has a fixed upstream. Shared-database tenant isolation belongs to the later tenancy design. |
 | R14 verification | The Stage 1 workflow defines independent packaging, browser, provider and production jobs. See PROGRESS.md for local commands. Each workflow run applies only to its recorded commit. |
+
+### Stage 2 provider contracts
+
+| Requirement | Executable evidence |
+| --- | --- |
+| R02 assignment and R03 ETA | `tests/assignment-parity.json` exercises legacy TypeScript, legacy ASP.NET and canonical PostgreSQL decisions. The canonical and ASP.NET paths share the weighted formula, two-decimal midpoint-to-even ranking and ordinal identifier ordering. The two-leg ETA uses the original spherical distance calculation. |
+| Geographic storage and migration | `tests/postgis-platform.py` verifies SRID 4326 geography, metre boundaries, GiST execution, both legacy imports, restored table contents and rollback refusal after writes. |
+| Operational state and events | The same suite verifies exclusive offers, manual eligibility, expiry, rejection, terminal outcomes, transactional rollback, authenticated telemetry, actor-scoped replay and conflicting payloads. |
+| R13 access and R14 verification | Packaged Edge tests exercise the versioned proxy, OpenAPI discovery, legacy writer isolation, order creation and recovery from a failed dashboard request at three viewport widths. |

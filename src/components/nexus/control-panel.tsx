@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Play, Pause, Plus, RefreshCw, Zap } from 'lucide-react'
 
 interface ControlPanelProps {
+  operational: boolean
   onSimulateOrder: () => void
   onUpdatePositions: () => void
   isSimulating: boolean
@@ -11,6 +12,7 @@ interface ControlPanelProps {
 }
 
 export function ControlPanel({
+  operational,
   onSimulateOrder,
   onUpdatePositions,
   isSimulating,
@@ -30,7 +32,7 @@ export function ControlPanel({
   return (
     <div className="relative flex-wrap p-2 lg:fixed lg:top-4 lg:right-4 z-50 flex items-center gap-2">
       {/* Simulation toggle */}
-      <button
+      {!operational && <button
         onClick={() => setIsSimulating(!isSimulating)}
         className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors ${
           isSimulating
@@ -49,7 +51,7 @@ export function ControlPanel({
             Start Simulation
           </>
         )}
-      </button>
+      </button>}
 
       {/* Create order */}
       <button

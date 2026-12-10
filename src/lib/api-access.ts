@@ -4,6 +4,8 @@ const digest = (text: string) => createHash('sha256').update(text).digest()
 
 // Each deployment and its credentials are scoped to one operator database.
 export function authorize(request: Request): Response | null {
+  if (process.env.NEXUS_API_PORT || process.env.NEXUS_LEGACY_FIXTURE !== '1' || !process.env.DATABASE_URL?.startsWith('file:'))
+    return Response.json({ error: 'Use the versioned operational API' }, { status: 410 })
   const header = request.headers.get('authorization') ?? ''
   const credential = /^Basic /i.test(header) ? Buffer.from(header.slice(6),'base64').toString('utf8') : ''
   const split = credential.indexOf(':')

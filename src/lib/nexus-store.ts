@@ -8,32 +8,32 @@ export interface Driver {
   id: string
   driverCode: string
   name: string
-  phone: string | null
+  phone?: string | null
   vehicleType: string
   status: DriverStatus
   lat: number | null
   lng: number | null
-  speed: number
-  heading: number
-  performanceScore: number
+  speed: number | null
+  heading: number | null
+  performanceScore?: number | null
   totalDeliveries: number
   successfulDeliveries: number
-  rating: number
+  rating?: number | null
   homeWarehouseId: string | null
   lastPingAt: string | null
   isActive: boolean
 }
 
 // Order status type
-export type OrderStatus = 'pending' | 'assigned' | 'picked_up' | 'delivered' | 'failed' | 'cancelled'
+export type OrderStatus = 'pending' | 'offered' | 'assigned' | 'picked_up' | 'delivered' | 'failed' | 'cancelled'
 
 // Order type
 export interface Order {
   id: string
   orderCode: string
   vendorName: string
-  customerName: string | null
-  customerPhone: string | null
+  customerName?: string | null
+  customerPhone?: string | null
   customerAddress: string
   customerLat: number | null
   customerLng: number | null
@@ -41,9 +41,9 @@ export interface Order {
   driverId: string | null
   status: OrderStatus
   priority: string
-  distanceKm: number
-  carbonKg: number
-  predictedEta: string | null
+  distanceKm?: number
+  carbonKg?: number
+  predictedEta?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -52,7 +52,7 @@ export interface Order {
 export interface Warehouse {
   id: string
   name: string
-  city: string
+  city: string | null
   lat: number
   lng: number
   isActive: boolean
@@ -79,7 +79,7 @@ export interface Assignment {
   driverName: string
   warehouseId: string
   warehouseName: string
-  district: string
+  district?: string
   baseEta: number
   mlEta: number | null
   isBatched: boolean

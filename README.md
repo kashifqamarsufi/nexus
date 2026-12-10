@@ -23,7 +23,7 @@ NEXUS is designed to turn those signals into reliable, auditable dispatch decisi
 | Reservation | Conditional database updates within transactions, pending-state validation, replay handling and rollback on assignment failure. |
 | ETA baseline | Straight-line driver-to-pickup and pickup-to-destination travel estimate at an assumed 30 km/h; learned ETA is explicitly unavailable. |
 | API access | Operator and reader credentials, write restrictions, and fixed proxy routing for local validation. |
-| Operational data | Prisma/SQLite and ASP.NET Core/EF Core SQL Server paths remain separate during compatibility validation. |
+| Operational data | PostgreSQL/PostGIS holds operational records. Prisma/SQLite and SQL Server supply disposable migration and regression fixtures. |
 | Simulation and observability | Synthetic delivery workflows, explicit unavailable measurements and dashboard recovery checks. Simulation does not constitute operational training data. |
 | Verification | Regression tests, independent database sessions, provider fixtures, production packaging checks, browser fixtures and GitHub Actions. |
 
@@ -32,21 +32,13 @@ NEXUS is designed to turn those signals into reliable, auditable dispatch decisi
 ### Current engineering foundation
 
 ```mermaid
-flowchart TD
-    UI[DispatchIQ - Next.js] --> API[Next.js API routes]
-    VC[Vite compatibility client] --> NET[ASP.NET Core API]
-    API --> POLICY[Eligibility and deterministic scoring]
-    NET --> POLICY2[Equivalent .NET dispatch policy]
-    POLICY --> TX[Transactional reservation]
-    POLICY2 --> TX2[EF Core transaction]
-    TX --> DB[(Prisma / SQLite)]
-    TX2 --> SQL[(SQL Server)]
-    API --> OBS[Orders, drivers, assignments and metrics]
-    NET --> OBS
+flowchart LR
+    UI[DispatchIQ] --> P[Same-origin versioned proxy]
+    P --> API[Nexus.Api]
+    API --> DB[(PostgreSQL and PostGIS)]
 ```
 
-The current data paths are validated separately; they are not a single shared production database. The proposed consolidation makes ASP.NET Core the authoritative operational writer, Next.js the operator interface and PostgreSQL/PostGIS the spatial persistence layer. No live dual-write architecture is intended. See the [platform ownership decision](docs/adr/0001-platform-ownership.md).
-
+The operational transaction commits the reservation, decision, event and idempotency receipt together. Each deployment binds one operator and data class to its database. SQLite and SQL Server fixtures exercise the preserved legacy implementations. See the [platform ownership decision](docs/adr/0001-platform-ownership.md).
 ### Target intelligence architecture
 
 ```mermaid
@@ -116,7 +108,7 @@ examples/websocket/          Experimental WebSocket example, not a production ev
 scripts/                     Portable standalone packaging
 tests/                      Regression and packaged HTTP checks
 docs/                       Architecture, research plan and engineering evidence
-.github/workflows/           Stage 1 CI
+.github/workflows/           Legacy and canonical provider verification
 ```
 
 ## Local development and verification
@@ -131,7 +123,7 @@ $env:DATABASE_URL = 'file:./ci.db'
 bun run db:generate
 ```
 
-Use a **disposable local database**, never an operational database, for fixtures and seed data. Configure distinct private `NEXUS_OPERATOR_PASSWORD` and `NEXUS_READER_PASSWORD` environment variables in the service process. The local role usernames are `operator` and `reader`. Missing credentials disable the corresponding role. Keep services on loopback or behind reviewed HTTPS configuration.
+Use a **disposable local database**, never an operational database, for fixtures and seed data. For the legacy SQLite fixture, set `NEXUS_LEGACY_FIXTURE=1` and configure distinct private `NEXUS_OPERATOR_PASSWORD` and `NEXUS_READER_PASSWORD` environment variables in the service process. The local role usernames are `operator` and `reader`. Missing credentials disable the corresponding role. Keep services on loopback or behind reviewed HTTPS configuration.
 
 ```powershell
 node --test tests/packaging.test.mjs tests/proxy.test.mjs tests/geo.test.mjs tests/access.test.mjs
@@ -147,15 +139,16 @@ For SQL Server LocalDB verification (Windows, with the required instance availab
 dotnet run --project server/Nexus.ProviderChecks -- --localdb
 ```
 
-The .NET operational service requires its own configured SQL Server connection. The Vite client has a separate lockfile and build. Consult the [progress ledger](docs/PROGRESS.md) and [environment notes](docs/LOCAL_ENVIRONMENT.md) for provider, browser and build prerequisites. The commands above describe the published validation workflow; exact setup depends on local tool versions.
+`server/Nexus.Api` hosts the versioned operational API. Its `Nexus.Operational` library owns PostgreSQL migrations, reservations, telemetry and event persistence. DispatchIQ forwards requests under `/api/v1` to the API on a configured loopback port. The OpenAPI contract is available at `/api/v1/openapi`. The Vite client and both legacy providers remain regression references. See the [environment notes](docs/LOCAL_ENVIRONMENT.md) and [progress ledger](docs/PROGRESS.md).
 
 ## Delivery roadmap
 
 | Stage | Objective |
 | --- | --- |
 | 0 | Baseline audit, requirements and reproducibility ledger |
-| 1 — current | Reliable dispatch, transactional state, truthful metrics, access control and build/browser stabilization |
-| 2–3 | Consolidate operational storage and contracts; build deterministic simulation and provenance-aware ingestion |
+| 1 | Reliable dispatch, transactional state, truthful metrics, access control and build/browser stabilization |
+| 2 — current | Consolidate operational storage, API contracts and dashboard workflows |
+| 3 | Deterministic simulation and provenance-aware ingestion |
 | 4–7 | Validate ETA, constrained dispatch, demand forecasting and anomaly detection |
 | 8–9 | Integrate operational event flows and gated continuous learning |
 | 10–11 | Driver/customer workflows, security hardening, load and recovery checks; authorized pilot preparation |

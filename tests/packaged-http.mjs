@@ -19,7 +19,7 @@ try {
   const { port } = socket.address()
   await new Promise(resolve => socket.close(resolve))
   const env = {
-    ...process.env, NODE_ENV: 'production', HOSTNAME: '127.0.0.1', PORT: String(port),
+    ...process.env, NODE_ENV: 'production', HOSTNAME: '127.0.0.1', PORT: String(port), NEXUS_LEGACY_FIXTURE: '1',
     DATABASE_URL: 'file:' + database.replaceAll('\\', '/'),
     NEXUS_READER_PASSWORD: randomUUID(), NEXUS_OPERATOR_PASSWORD: randomUUID(),
   }

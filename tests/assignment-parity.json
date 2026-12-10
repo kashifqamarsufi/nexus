@@ -1,0 +1,13 @@
+[
+  {"case":"farther-driver-wins","drivers":[{"id":"near","lng":0,"performance":0,"rating":0},{"id":"far","lng":0.01,"performance":100,"rating":5}],"expected":"far"},
+  {"case":"beyond-fifty-km","drivers":[{"id":"remote","lng":1}],"expected":"remote"},
+  {"case":"equal-score","drivers":[{"id":"bravo","lng":0.01},{"id":"alpha","lng":0.01}],"expected":"alpha"},
+  {"case":"eligible-manual","drivers":[{"id":"near","lng":0},{"id":"manual","lng":1}],"manual":"manual","expected":"manual"},
+  {"case":"ineligible-manual","drivers":[{"id":"stale","lng":0,"age":301},{"id":"fresh","lng":0}],"manual":"stale","expected":null},
+  {"case":"all-ineligible","drivers":[{"id":"inactive","lng":0,"active":false},{"id":"busy","lng":0,"status":"delivering"},{"id":"future","lng":0,"age":-90},{"id":"unknown","lng":null}],"expected":null},
+  {"case":"missing-destination","drivers":[{"id":"valid","lng":0}],"destination":null,"expected":null},
+  {"case":"inactive-warehouse","drivers":[{"id":"valid","lng":0}],"warehouseActive":false,"expected":null},
+  {"case":"mixed-case-ordinal","drivers":[{"id":"a","lng":0},{"id":"Z","lng":0}],"expected":"Z","legacyLocaleTie":true},
+  {"case":"midpoint-even","drivers":[{"id":"midpoint","lng":0,"performance":48.5}],"expected":"midpoint","canonicalScore":75.12},
+  {"case":"near-equal-rounded-tie","drivers":[{"id":"bravo","lng":0,"performance":48.496},{"id":"alpha","lng":0,"performance":48.488}],"expected":"alpha","canonicalScore":75.12}
+]

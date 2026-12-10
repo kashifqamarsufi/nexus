@@ -28,7 +28,7 @@ const statusColors: Record<string, string> = {
   offline: 'bg-gray-500/20 text-gray-400',
 }
 
-export function DriverFleetTable() {
+export function DriverFleetTable({api}: {api: string}) {
   const { drivers, setDrivers, selectedDriver, setSelectedDriver } = useNexusStore()
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
@@ -37,7 +37,8 @@ export function DriverFleetTable() {
   useEffect(() => {
     const fetchDrivers = async () => {
       try {
-        const res = await fetch('/api/drivers')
+        const res = await fetch(api + '/drivers')
+        if (!res.ok) throw new Error('Driver list unavailable')
         const data = await res.json()
         setDrivers(data)
       } catch (error) {
@@ -45,7 +46,7 @@ export function DriverFleetTable() {
       }
     }
     fetchDrivers()
-  }, [setDrivers])
+  }, [api, setDrivers])
 
   // Filter drivers
   const filteredDrivers = drivers.filter((driver) => {
@@ -56,7 +57,8 @@ export function DriverFleetTable() {
     return matchesSearch && matchesStatus
   })
 
-  const getPerformanceColor = (score: number) => {
+  const getPerformanceColor = (score?: number | null) => {
+    if (score == null) return 'text-slate-400'
     if (score >= 90) return 'text-emerald-400'
     if (score >= 75) return 'text-cyan-400'
     if (score >= 60) return 'text-amber-400'
@@ -160,10 +162,10 @@ export function DriverFleetTable() {
 
                     <div className="text-right">
                       <div className={`text-sm font-medium ${getPerformanceColor(driver.performanceScore)}`}>
-                        {driver.performanceScore.toFixed(1)}
+                        {driver.performanceScore?.toFixed(1) ?? 'Unavailable'}
                       </div>
                       <div className="text-xs text-slate-400">
-                        ⭐ {driver.rating}
+                        {driver.rating == null ? 'Unrated' : '⭐ ' + driver.rating}
                       </div>
                     </div>
                   </div>
