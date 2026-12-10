@@ -14,3 +14,10 @@ obj/
 *.db-wal
 *.db-shm
 *.log
+.venv/
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+/upload/NEXUS_Master_Blueprint.md
+/upload/NEXUS_Master_Blueprint.docx
