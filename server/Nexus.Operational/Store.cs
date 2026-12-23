@@ -63,6 +63,8 @@ public sealed class Store(NpgsqlConnection connection, NpgsqlTransaction transac
             response=await execute(db,actor,key);
         } catch (ApiError conflict) when (conflict.Status==409) {
             await transaction.RollbackAsync("decision",http.RequestAborted);
+            if (conflict.PendingOrderId is string orderId)
+                await DispatchService.ReportBlocked(db,actor,key,orderId,conflict.Message);
             status=409;
             response=JsonSerializer.Serialize(new {error=conflict.Message,traceId=http.TraceIdentifier});
         }

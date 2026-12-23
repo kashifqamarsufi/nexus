@@ -6,7 +6,7 @@ A research-driven logistics engineering platform for reliable dispatch decisions
 
 Developed by [Kashif Qamar Sufi](https://github.com/kashifqamarsufi).
 
-> **Development status:** Stage 1 — core dispatch stabilization and engineering validation. The current implementation uses deterministic dispatch policies. Learned models, fleet optimization and operational learning are the next research stages, not deployed capabilities.
+> **Development status** — Stage 2 platform validation. DispatchIQ uses the ASP.NET Core operational API and PostgreSQL/PostGIS. Dispatch decisions use a deterministic weighted policy. Field accuracy and production throughput remain unmeasured.
 
 ## Overview
 
@@ -70,7 +70,9 @@ Model selection is empirical. XGBoost, simpler statistical models and optimizati
 
 ## Engineering validation
 
-The Stage 1 branch records the following verified engineering checkpoints:
+The [Stage 2 verification run](https://github.com/kashifqamarsufi/nexus/actions/runs/48581936729) passed all six jobs at `3759dc9`. It exercised both legacy imports, a 12,000-driver spatial query plan, restored backups, transaction failures, request replay, eleven assignment fixtures and the packaged dashboard.
+
+Earlier Stage 1 checkpoints include the following results.
 
 - Seven Node regressions passed at application checkpoint `35c42fd`, covering packaging, proxy, geography and access controls.
 - Prisma/SQLite reservation fixtures used independent processes and connections. A single available driver was reserved at most once; repeated assignment, terminal-state rejection and forced-write rollback were exercised.
@@ -89,11 +91,11 @@ These are engineering and fixture results, not real fleet throughput, learned-mo
 | --- | --- |
 | Operator interface | Next.js 16, React 19, TypeScript, Tailwind CSS, shadcn/ui, Leaflet, Recharts |
 | Compatibility interface | React / Vite |
-| Operational services | Next.js route handlers, ASP.NET Core / C# (.NET 8) |
-| Persistence | Prisma / SQLite; EF Core / SQL Server |
+| Operational services | ASP.NET Core / C# (.NET 8), Next.js same-origin proxy |
+| Persistence | EF Core / Npgsql, PostgreSQL / PostGIS |
+| Legacy fixtures | Prisma / SQLite and EF Core / SQL Server LocalDB |
 | Tooling and infrastructure | Bun, Node.js, Caddy, GitHub Actions |
 | Planned intelligence | Python, FastAPI, scikit-learn, XGBoost and constrained optimization |
-| Planned spatial storage | PostgreSQL / PostGIS |
 
 ## Repository layout
 

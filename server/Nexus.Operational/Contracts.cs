@@ -13,7 +13,8 @@ public record Position(
     [property: JsonRequired] double Heading,
     [property: JsonRequired] DateTimeOffset OccurredAt);
 public record Actor(string Name, string Role, string? DriverId);
-public sealed class ApiError(int status, string message) : Exception(message)
+public sealed class ApiError(int status, string message, string? pendingOrderId = null) : Exception(message)
 {
     public int Status { get; } = status;
+    public string? PendingOrderId { get; } = pendingOrderId;
 }

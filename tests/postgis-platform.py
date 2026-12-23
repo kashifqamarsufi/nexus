@@ -195,6 +195,9 @@ try:
     sql("UPDATE ops.driver SET last_ping=now()-interval '1 hour'")
     stale_key=uuid.uuid4()
     pending=request('/v1/orders/a/dispatch',{},key=stale_key,status=409)
+    request('/v1/orders/a/dispatch',{},status=409)
+    pending_alerts = [alert for alert in request('/v1/alerts') if alert['orderId']=='a'
+                      and alert['type']=='dispatch_blocked' and not alert['isResolved']]
     ping_key=uuid.uuid4()
     result=request('/v1/drivers/d/telemetry',ping,role='sensor',key=ping_key)
     assert result['applied'] and request('/v1/drivers/d/telemetry',ping,role='sensor',key=ping_key)==result
@@ -235,6 +238,8 @@ try:
     assert sql('SELECT count(*) FROM ops.decision')=='1'
     for action in ('accept','pickup','complete'):
         transition=request('/v1/orders/'+id+'/events',dict(action=action),role='sensor')
+        if action=='pickup':
+            assert sql("SELECT status FROM ops.driver WHERE id='d'")=='delivering'
     assert request('/v1/orders/'+id+'/dispatch',{},key=key)==attempts[0]
     request('/v1/orders/'+id+'/dispatch',{},status=409)
     assert sql('SELECT count(*) FROM ops.outcome')=='1'
@@ -262,19 +267,42 @@ try:
     sql("UPDATE ops.offer SET expires_at=now()-interval '1 second' WHERE state='open'")
     request('/v1/orders/'+winner+'/events',{'action':'accept'},role='sensor',status=409)
     request('/v1/orders/'+winner+'/events',{'action':'expire'})
+    expired_clear = sql(f"""SELECT assigned_at IS NULL AND eta_minutes IS NULL AND driver_id IS NULL
+        FROM ops.delivery WHERE id='{winner}'""") == 't'
     assert sql(f"SELECT status FROM ops.delivery WHERE id='{winner}'")=='pending'
     request('/v1/orders/'+loser+'/dispatch',{'driverId':'missing'},status=409)
     manual=request('/v1/orders/'+loser+'/dispatch',{'driverId':'d'})
     assert manual['assignment']['driverId']=='d'
     request('/v1/orders/'+loser+'/events',{'action':'reject'},role='sensor')
+    rejected_clear = sql(f"""SELECT assigned_at IS NULL AND eta_minutes IS NULL AND driver_id IS NULL
+        FROM ops.delivery WHERE id='{loser}'""") == 't'
     assert sql("SELECT status FROM ops.driver WHERE id='d'")=='idle'
     request('/v1/orders/'+loser+'/dispatch',{'driverId':'d'})
     request('/v1/orders/'+loser+'/events',{'action':'accept'},role='sensor')
     request('/v1/orders/'+loser+'/events',{'action':'fail'},role='sensor')
     request('/v1/orders/'+winner+'/events',{'action':'cancel'})
     assert sql("SELECT count(*) FROM ops.outcome")=='3'
+    outcome_guard = subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1','-d',db,'-c',
+        "BEGIN; UPDATE ops.outcome SET actor='fixture-change'; ROLLBACK;"],
+        env=env,capture_output=True,text=True)
+    has_switch = sql("""SELECT EXISTS(SELECT FROM information_schema.columns
+        WHERE table_schema='ops' AND table_name='deployment' AND column_name='automatic_dispatch')""")=='t'
     for terminal in (winner,loser):
         request('/v1/orders/'+terminal+'/dispatch',{},status=409)
+    assert sql("""SELECT count(*) FROM ops.alert WHERE type='dispatch_blocked'
+        AND order_id IN ('a','b') AND NOT resolved""")=='0'
+    assert sql(f"""SELECT count(*) FROM ops.event WHERE entity_type='driver' AND entity_id='d'
+        AND kind='telemetry' AND trace_id='{ping_key}' AND actor='sensor' AND source='driver'""")=='1'
+    sql("UPDATE ops.deployment SET automatic_dispatch=false")
+    path='/v1/orders/'+other['id']
+    paused=request(path+'/dispatch',{},status=409)
+    assert paused['error']=='Automatic dispatch paused'
+    assert request(path+'/dispatch',{'driverId':'d'})['assignment']['driverId']=='d'
+    request(path+'/events',{'action':'cancel'})
+    sql("UPDATE ops.deployment SET automatic_dispatch=true")
+    assert sql("""SELECT string_agg(kind,',' ORDER BY version) FROM ops.event
+        WHERE entity_type='alert' AND entity_id=(SELECT id FROM ops.alert
+            WHERE type='dispatch_blocked' AND order_id='a' ORDER BY created_at LIMIT 1)""")=='dispatch_blocked,resolved'
     sql("""INSERT INTO ops.alert(id,type,severity,message,resolved,created_at,updated_at)
         VALUES('contract-alert','vendor_delay','low','Fixture',false,now(),now())""")
     resolved=request('/v1/alerts/contract-alert/resolve',{})
@@ -305,6 +333,14 @@ try:
     assert subprocess.run(['dotnet',str(DLL),'fence-rollback'],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode!=0
     assert sql('SELECT writable FROM ops.deployment')=='t'
     verify_assignment_parity()
+    checks = {
+        'actionable pending exception': len(pending_alerts)==1 and bool(pending_alerts[0]['recommendedAction']),
+        'expired assignment cleared': expired_clear,
+        'rejected assignment cleared': rejected_clear,
+        'outcome is immutable': outcome_guard.returncode!=0 and 'immutable' in outcome_guard.stderr,
+        'automatic dispatch can be paused': has_switch,
+    }
+    assert all(checks.values()), checks
     print('PASS HTTP access, contention, replay, conflicting payloads, rollback, telemetry, terminal state, outbox and post-import rollback refusal')
 finally:
     if process:

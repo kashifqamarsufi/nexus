@@ -22,11 +22,36 @@ public static class DispatchService
         return result!;
     }
 
+    internal static async Task ReportBlocked(Store db, Actor actor, Guid key, string id, string reason)
+    {
+        // The deployment lock serializes this check with dispatch and alert resolution.
+        var alert = await db.Value("""
+            INSERT INTO ops.alert(id,type,severity,message,action,order_id,resolved,created_at,updated_at)
+            SELECT $1,'dispatch_blocked','high',$2,'Check availability and GPS, then retry or assign an eligible driver manually.',
+                $3,false,now(),now()
+            WHERE NOT EXISTS (SELECT FROM ops.alert WHERE order_id=$3 AND type='dispatch_blocked' AND NOT resolved)
+            RETURNING id
+            """,Guid.NewGuid().ToString(),reason,id);
+        if (alert != null)
+            await db.Emit("alert",alert,"dispatch_blocked",actor,key,JsonSerializer.Serialize(new {orderId=id,reason}));
+    }
+
+    private static async Task ResolveBlocked(Store db, Actor actor, Guid key, string id)
+    {
+        var alert = await db.Value("""
+            UPDATE ops.alert SET resolved=true,updated_at=now()
+            WHERE order_id=$1 AND type='dispatch_blocked' AND NOT resolved RETURNING id
+            """,id);
+        if (alert != null) await db.Emit("alert",alert,"resolved",actor,key,"{}");
+    }
+
     public static async Task<string> Assign(Store db, Actor actor, Guid key, string id, Dispatch choice)
     {
         var status = await db.Value("SELECT status FROM ops.delivery WHERE id=$1",id);
         if (status == null) throw new ApiError(404,"Order unavailable");
         if (status != "pending") throw new ApiError(409,"Order is no longer pending");
+        if (choice.DriverId == null && await db.Value("SELECT 1 FROM ops.deployment WHERE automatic_dispatch") == null)
+            throw new ApiError(409,"Automatic dispatch paused",id);
         var candidateRows = await db.Value("""
             SELECT coalesce(jsonb_agg(to_jsonb(c)), '[]')::text FROM (
                 SELECT d.id, d.code, d.name, d.vehicle, d.total, d.rating, d.performance_score AS performance,
@@ -47,7 +72,7 @@ public static class DispatchService
                 d.Performance, d.Rating, d.Vehicle, d.Total);
             return new { Driver = d, rating.Score, rating.Breakdown };
         }).OrderByDescending(c => c.Score).ThenBy(c => c.Driver.Id, StringComparer.Ordinal).ToArray();
-        if (ranked.Length == 0) throw new ApiError(409,"No eligible driver");
+        if (ranked.Length == 0) throw new ApiError(409,"No eligible driver",id);
         var best = ranked[0];
         var selected = best.Driver;
         var driver = selected.Id;
@@ -67,6 +92,7 @@ public static class DispatchService
             mlEta=(int?)null,etaSource="straight_line_30_kmh",isBatched=false,timestamp=DateTimeOffset.UtcNow
         }},Store.Json);
         await db.Emit("order",id,"offered",actor,key,result);
+        await ResolveBlocked(db,actor,key,id);
         return result;
     }
 
@@ -91,6 +117,8 @@ public static class DispatchService
         }
         await db.Value("""
             UPDATE ops.delivery SET status=$2,updated_at=now(),driver_id=CASE WHEN $2='pending' THEN NULL ELSE driver_id END,
+                assigned_at=CASE WHEN $2='pending' THEN NULL ELSE assigned_at END,
+                eta_minutes=CASE WHEN $2='pending' THEN NULL ELSE eta_minutes END,
                 picked_up_at=CASE WHEN $2='picked_up' THEN now() ELSE picked_up_at END,
                 delivered_at=CASE WHEN $2='delivered' THEN now() ELSE delivered_at END WHERE id=$1
             """,id,next);
@@ -101,6 +129,7 @@ public static class DispatchService
             """,driver,next);
         var result = JsonSerializer.Serialize(new {orderId=id,status=next,action});
         var eventId=await db.Emit("order",id,action,actor,key,result);
+        if (next == "cancelled") await ResolveBlocked(db,actor,key,id);
         if (next is "delivered" or "failed" or "cancelled")
             await db.Value("INSERT INTO ops.outcome(order_id,event_id,actor,occurred_at,status) VALUES($1,$2,$3,now(),$4)",
                 id,eventId,actor.Name,next);
