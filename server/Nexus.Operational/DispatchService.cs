@@ -62,10 +62,10 @@ public static class DispatchService
                 FROM ops.delivery o JOIN ops.warehouse w ON w.id=o.warehouse_id
                 JOIN ops.driver d ON d.active AND d.status='idle' AND d.point IS NOT NULL
                 WHERE o.id=$1 AND o.driver_id IS NULL AND w.active AND o.destination IS NOT NULL
-                    AND d.last_ping BETWEEN now()-interval '5 minutes' AND now()
+                    AND d.last_ping BETWEEN coalesce($3::timestamptz,now())-interval '5 minutes' AND coalesce($3,now())
                     AND ($2::text IS NULL OR d.id=$2)
             ) c
-            """,id,choice.DriverId);
+            """,id,choice.DriverId,db.Clock);
         var drivers = JsonSerializer.Deserialize<Candidate[]>(candidateRows!, Store.Json)!;
         var ranked = drivers.Select(d => {
             var rating = WeightedAssignment.Score(d.Lat, d.Lng, d.WarehouseLat, d.WarehouseLng,
@@ -85,7 +85,7 @@ public static class DispatchService
         await db.Value("UPDATE ops.delivery SET status='offered',driver_id=$2,eta_minutes=$3,assigned_at=now(),updated_at=now() WHERE id=$1",id,driver,minutes);
         await db.Value("INSERT INTO ops.decision VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,now())",
             decision,id,driver,actor.Name,candidates,choice.DriverId == null ? "legacy-weighted-v1" : "manual-eligible-v1",minutes);
-        await db.Value("INSERT INTO ops.offer VALUES($1,now()+interval '2 minutes','open')",decision);
+        await db.Value("INSERT INTO ops.offer VALUES($1,coalesce($2::timestamptz,now())+interval '2 minutes','open')",decision,db.Clock);
         var result = JsonSerializer.Serialize(new {success=true,orderId=id,status="offered",assignment=new {
             id=decision, driverId=driver, driverCode=selected.Code,driverName=selected.Name,
             warehouseId=selected.Warehouse,warehouseName=selected.Pickup,baseEta=minutes, score=best.Score, breakdown=best.Breakdown,
@@ -111,8 +111,9 @@ public static class DispatchService
             var offerState = action switch {"accept"=>"accepted","reject"=>"rejected","expire"=>"expired",_=>"cancelled"};
             var updated = await db.Value("""
                 UPDATE ops.offer f SET state=$2 FROM ops.decision d WHERE f.id=d.id AND d.order_id=$1 AND f.state='open'
-                AND ($3!='accept' OR f.expires_at>now()) AND ($3!='expire' OR f.expires_at<=now()) RETURNING f.id
-                """,id,offerState,action);
+                AND ($3!='accept' OR f.expires_at>coalesce($4::timestamptz,now()))
+                AND ($3!='expire' OR f.expires_at<=coalesce($4::timestamptz,now())) RETURNING f.id
+                """,id,offerState,action,db.Clock);
             if (updated==null) throw new ApiError(409,"Offer expiry or ownership conflict");
         }
         await db.Value("""

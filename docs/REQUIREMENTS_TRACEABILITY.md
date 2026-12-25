@@ -40,3 +40,11 @@ Status describes the requirement as a whole. Source paths name the existing evid
 | Geographic storage and migration | `tests/postgis-platform.py` verifies SRID 4326 geography, metre boundaries, GiST execution, both legacy imports, restored table contents and rollback refusal after writes. |
 | Operational state and events | The same suite verifies exclusive offers, manual eligibility, expiry, rejection, terminal outcomes, transactional rollback, authenticated telemetry, actor-scoped replay and conflicting payloads. |
 | R13 access and R14 verification | Packaged Edge tests exercise the versioned proxy, OpenAPI discovery, legacy writer isolation, order creation and recovery from a failed dashboard request at three viewport widths. |
+
+### Stage 3 simulation and data
+
+| Requirement | Executable evidence |
+| --- | --- |
+| Pending integrity | `tests/postgis-platform.py` reconstructs the prior schema, migrates stale pending assignments and compares archived source data for both imports. |
+| Seeded scenarios and data contracts | `simulation/test_scenarios.py` checks seed sensitivity, manifest replay, routing fallback, observation provenance, chronological boundaries and selected-only labels. |
+| Operational baseline | `simulation/test_api.py` compares paired runs on independent databases, replays the event stream, reconciles outcomes, checks clock conflicts and excludes the sealed test partition. |

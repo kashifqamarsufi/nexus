@@ -36,6 +36,9 @@ public static class OperationalHost
             if (!Equals(await check.ExecuteScalarAsync(),true)) throw new InvalidOperationException("Database identity mismatch");
         }
         await VerifyIdentity();
+        var simulation = config.GetValue<bool>("SimulationClock");
+        if (simulation && (dataClass != "synthetic" || !identity.StartsWith("sim-", StringComparison.Ordinal)))
+            throw new InvalidOperationException("Simulation requires a dedicated synthetic operator");
         if (args.FirstOrDefault()=="migrate") return;
         if (args is ["import",var snapshot]) { await Snapshot.Import(data,snapshot,identity,dataClass); return; }
         if (args is ["fence-rollback"]) { await Snapshot.FenceRollback(data); return; }
@@ -43,6 +46,12 @@ public static class OperationalHost
         app.Use(async (http,next)=>{
             try {
                 if (http.Request.Path.StartsWithSegments("/v1")) http.Items["actor"]=ApiAccess.Authenticate(http,config);
+                if (simulation && HttpMethods.IsPost(http.Request.Method)) {
+                    if (!long.TryParse(http.Request.Headers["Simulation-Time"], out var seconds)
+                        || seconds is < 0 or > 253402300799)
+                        throw new ApiError(400,"Expected simulation epoch seconds");
+                    http.Items["simulationTime"]=DateTimeOffset.FromUnixTimeSeconds(seconds);
+                }
                 await next();
             } catch (Exception ex) when (ex is ApiError or NpgsqlException) {
                 var status=ex switch {
@@ -100,7 +109,7 @@ public static class OperationalHost
             var device=ApiAccess.Require(http,"driver");
             if(device.DriverId!=id) throw new ApiError(403,"Wrong device");
             return Store.Command(http,data,"telemetry",new {id,body},async (db,actor,key)=>{
-                if(body.Speed is <0 or >300 || body.Heading is <0 or >360 || body.OccurredAt>DateTimeOffset.UtcNow)
+                if(body.Speed is <0 or >300 || body.Heading is <0 or >360 || body.OccurredAt>(db.Clock ?? DateTimeOffset.UtcNow))
                     throw new ApiError(400,"Invalid telemetry");
                 if(await db.Value("SELECT id FROM ops.driver WHERE id=$1 AND active",id)==null) throw new ApiError(404,"Driver unavailable");
                 await db.Value("SELECT ops.point($1,$2)::text",body.Lng,body.Lat);

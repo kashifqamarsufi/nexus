@@ -124,6 +124,8 @@ jobs:
       - run: bun install --frozen-lockfile --ignore-scripts
       - run: bun run db:generate
       - run: dotnet build server/Nexus.Api
+      - run: python3 -B simulation/test_scenarios.py
+      - run: python3 -B simulation/test_api.py
       - run: node tests/sqlite-snapshot.mjs "$RUNNER_TEMP/prisma-synthetic.json"
       - run: python3 tests/postgis-platform.py
         env:

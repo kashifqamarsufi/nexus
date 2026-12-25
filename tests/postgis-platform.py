@@ -107,6 +107,37 @@ try:
     assert sql("SELECT count(*) FROM ops.delivery")=='0'
     # Import a file exported from the real legacy provider by the calling fixture.
     snapshot=pathlib.Path(os.environ['NEXUS_LEGACY_SNAPSHOT'])
+    stale=json.loads(snapshot.read_text(encoding='utf-8-sig'))
+    row=next(r for r in stale['tables']['orders'] if r['id']=='a')
+    row.update(driverId='d',assignedAt='2025-01-02T00:00:00Z',baseEtaMinutes=37)
+    stale_path=scratch/'stale.json'
+    stale_path.write_text(json.dumps(stale),encoding='utf-8')
+    cleared="SELECT driver_id IS NULL AND assigned_at IS NULL AND eta_minutes IS NULL FROM ops.delivery WHERE id='a'"
+    checks={}
+    for mode in ('upgrade','import'):
+        name=db+'_'+mode
+        call('createdb',name)
+        created.append(name)
+        configure(name)
+        run_api('migrate')
+        if mode=='upgrade':
+            # Reconstruct the preceding schema on an empty disposable target only.
+            if sql("SELECT to_regclass('ops.pending_history') IS NOT NULL",name)=='t':
+                sql("""ALTER TABLE ops.delivery DROP CONSTRAINT pending_unassigned;
+                    DROP TABLE ops.pending_history;
+                    DELETE FROM "__EFMigrationsHistory" WHERE "MigrationId" LIKE '%_PendingIntegrity'""",name)
+            run_api('import',str(snapshot))
+            sql("""UPDATE ops.delivery SET driver_id='d',assigned_at='2025-01-02T00:00:00Z',
+                eta_minutes=37 WHERE id='a'""",name)
+            run_api('migrate')
+        else:
+            run_api('import',str(stale_path))
+            assert json.loads(sql("SELECT original FROM ops.import_record WHERE source_table='orders' AND source_id='a'",name))==row
+        checks[mode]=sql(cleared,name)=='t'
+    assert all(checks.values()),checks
+    assert sql("SELECT eta_minutes FROM ops.pending_history WHERE order_id='a'",db+'_upgrade')=='37'
+    print('PASS pending upgrade and archived legacy import',flush=True)
+    configure(db)
     assert sql("""SELECT format_type(atttypid,atttypmod) FROM pg_attribute
         WHERE attrelid='ops.driver'::regclass AND attname='point'""")=='geography(Point,4326)'
     configure(db+'_operational')

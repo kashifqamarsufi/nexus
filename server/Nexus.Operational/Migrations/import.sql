@@ -14,8 +14,11 @@ SELECT source_id,original->>'driverCode',original->>'name',original->>'vehicleTy
 FROM ops.import_record WHERE source_table='drivers';
 INSERT INTO ops.delivery
 SELECT source_id,original->>'orderCode',original->>'vendorName',original->>'customerAddress',
- original->>'pickupWarehouseId',original->>'driverId',ops.point((original->>'customerLng')::float8,(original->>'customerLat')::float8),
- original->>'priority',original->>'status',(original->>'baseEtaMinutes')::integer,(original->>'assignedAt')::timestamptz,
+ original->>'pickupWarehouseId',CASE WHEN original->>'status'<>'pending' THEN original->>'driverId' END,
+ ops.point((original->>'customerLng')::float8,(original->>'customerLat')::float8),
+ original->>'priority',original->>'status',
+ CASE WHEN original->>'status'<>'pending' THEN (original->>'baseEtaMinutes')::integer END,
+ CASE WHEN original->>'status'<>'pending' THEN (original->>'assignedAt')::timestamptz END,
  (original->>'pickedUpAt')::timestamptz,(original->>'actualDeliveryAt')::timestamptz,
  (original->>'createdAt')::timestamptz,(original->>'updatedAt')::timestamptz
 FROM ops.import_record WHERE source_table='orders';

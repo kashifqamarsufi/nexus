@@ -59,3 +59,15 @@ On checkpoint `2ff8814`, four hosted checks passed. The Windows EF build selecte
 [Run 48581936729](https://github.com/kashifqamarsufi/nexus/actions/runs/48581936729) passed all six jobs at `3759dc9`, including PostgreSQL/PostGIS. The subsequent hygiene commit left application sources unchanged.
 
 Additional PostgreSQL checks reproduced stale assignment times and ETAs on rejection and expiry, missing pending-order alerts, mutable outcomes and the absence of an automatic dispatch pause. The API now clears the active assignment on return to pending and records blocked dispatch and alert resolution in the transactional event stream. Migration `202612230001_DispatchSafeguards` protects outcomes and allows automatic offers to pause while eligible manual assignment remains available. The LocalDB import rerun passed these checks and all eleven assignment cases.
+
+## Stage 3 — deterministic simulation
+
+Both snapshot sources reproduced stale pending assignments on import and upgrade. The pending integrity migration archives the previous driver, ETA and assignment timestamp, clears only pending assignments and adds a constraint. Imports retain their original source rows.
+
+Build with `dotnet build server/Nexus.Api`. Configure the same disposable PostgreSQL/PostGIS cluster as the provider suite, with PGHOST set to 127.0.0.1. Run `python -B simulation/test_scenarios.py` and `python -B simulation/test_api.py`. To export a new private manifest, run `python -B simulation/runner.py OUTPUT --seed 17 --split train` with an unused path outside Git. Use Python 3.11 for the reference run. Each evaluation creates and drops a separate synthetic database.
+
+The v1 generator fixes eight one-driver scenarios before dispatch. UTC seconds and queue insertion sequence order events. GPS starts with staffed shifts and stops at shift end. Availability follows the API's five-minute freshness rule. A stray opening ping in the original shortage fixture permitted one extra assignment. The corrected zero-length shift emits no ping. Unserved orders remain pending unless a recovery event schedules a retry. Route durations use a degraded 30 km/h spherical estimate. This fixture measures lifecycle behavior, not road network accuracy or fleet capacity.
+
+Reports replace generated order IDs with scenario codes and use scheduled times in place of server response and storage timestamps. The synthetic clock governs GPS freshness, offer deadlines and event occurrence. SHA-256 covers sorted compact JSON. Inputs and reports have separate digests. Training and validation start 30 days apart with eight-day observation windows. The runner refuses the test split. Only the selected driver's terminal result is labeled.
+
+Seed 17 reproduced the training report on independent databases. Both training and validation had 10 delivered, 1 failed and 9 pending out of 20 arrivals. Mean arrival-to-completion time over delivered orders was 244.0 and 259.2 seconds respectively. These are synthetic baseline results.

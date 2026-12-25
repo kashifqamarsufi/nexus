@@ -6,6 +6,7 @@ namespace Nexus.Operational;
 public sealed class Store(NpgsqlConnection connection, NpgsqlTransaction transaction)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    public DateTimeOffset? Clock { get; private init; }
 
     public async Task<string?> Value(string sql, params object?[] values)
     {
@@ -25,7 +26,7 @@ public sealed class Store(NpgsqlConnection connection, NpgsqlTransaction transac
             SELECT $1,deployment.operator_id,$2,$3,
                 (SELECT coalesce(max(version),0)+1 FROM ops.event WHERE entity_type=$2 AND entity_id=$3),
                 $4,$5,$6,coalesce($7::timestamptz,now()),$8,$9::jsonb FROM ops.deployment deployment
-            """, eventId,entity,id,kind,actor.Name,actor.Role,occurred?.UtcDateTime,request,payload);
+            """, eventId,entity,id,kind,actor.Name,actor.Role,(occurred ?? Clock)?.UtcDateTime,request,payload);
         return eventId;
     }
 
@@ -35,10 +36,11 @@ public sealed class Store(NpgsqlConnection connection, NpgsqlTransaction transac
         var actor = (Actor)http.Items["actor"]!;
         if (!Guid.TryParse(http.Request.Headers["Idempotency-Key"], out var key) || key == Guid.Empty)
             throw new ApiError(400, "Expected a UUID Idempotency-Key");
-        var payload = JsonSerializer.Serialize(body, Json);
+        var clock=http.Items["simulationTime"] as DateTimeOffset?;
+        var payload = clock == null ? JsonSerializer.Serialize(body, Json) : JsonSerializer.Serialize(new {clock,body},Json);
         await using var connection = await data.OpenConnectionAsync(http.RequestAborted);
         await using var transaction = await connection.BeginTransactionAsync(http.RequestAborted);
-        var db = new Store(connection, transaction);
+        var db = new Store(connection, transaction) { Clock=clock };
         // One short writer transaction per operator DB also gives outbox cursors commit order.
         await db.Value("SET LOCAL lock_timeout = '5s'");
         if (await db.Value("SELECT operator_id FROM ops.deployment WHERE writable FOR UPDATE") == null)
@@ -56,6 +58,8 @@ public sealed class Store(NpgsqlConnection connection, NpgsqlTransaction transac
             return Results.Text(saved.GetProperty("body").GetRawText(),"application/json",
                 statusCode:saved.GetProperty("status").GetInt32());
         }
+        if (clock != null && await db.Value("SELECT 1 FROM ops.event WHERE occurred_at>$1 LIMIT 1",clock) != null)
+            throw new ApiError(409,"Simulation clock moved backwards");
         var status=200;
         string response;
         await transaction.SaveAsync("decision",http.RequestAborted);
