@@ -71,3 +71,37 @@ The v1 generator fixes eight one-driver scenarios before dispatch. UTC seconds a
 Reports replace generated order IDs with scenario codes and use scheduled times in place of server response and storage timestamps. The synthetic clock governs GPS freshness, offer deadlines and event occurrence. SHA-256 covers sorted compact JSON. Inputs and reports have separate digests. Training and validation start 30 days apart with eight-day observation windows. The runner refuses the test split. Only the selected driver's terminal result is labeled.
 
 Seed 17 reproduced the training report on independent databases. Both training and validation had 10 delivered, 1 failed and 9 pending out of 20 arrivals. Mean arrival-to-completion time over delivered orders was 244.0 and 259.2 seconds respectively. These are synthetic baseline results.
+
+## Stage 4 — synthetic ETA and location memory
+
+A driver remained eligible at shift end while the last GPS fix was fresh. The synthetic host now records shift changes, invalidates old pings and preserves in-flight reservations. The original seed-17 report remained unchanged. A separate ETA fixture replayed 24 selected training traces through the canonical API using four driver accounts and checked acceptance-to-completion times against the outbox.
+
+`eta-grid-1` estimates seconds from offer acceptance through handoff. A 150 m orthogonal synthetic street grid supplies both legs. Router loss uses an explicitly degraded spherical estimate. Readiness can overlap inbound travel. Parking, walking, access and handoff follow arrival at the curb. A missing parking boundary leaves both adjoining component labels unknown.
+
+Seed 4711 generates 384 fitting, 96 interval calibration, 128 validation and 160 test rows in separate ten-day windows spaced twelve days apart. Each later window reserves distinct new sites alongside recurring ones. Only fitting observations available before prediction contribute to location memory. The 60-day history uses 30-day half-life weights, context and confidence records, clipped durations and shrinkage from site to zone to global median. Location identifiers are synthetic. No live location history is accepted.
+
+From `mini-services/ml-engine`, use Python 3.11 in an isolated environment and install `requirements.txt`. Set OPENBLAS_NUM_THREADS and OMP_NUM_THREADS to 1. Use fresh private paths for both output files.
+
+```sh
+python -B test_eta.py
+python -B test_inference.py
+python -B test_replay.py
+python -B experiment.py SELECTION.json
+python -B experiment.py SELECTION.json --evaluate RESULTS.json
+python -m uvicorn service:app --host 127.0.0.1
+```
+
+The replay test needs the built API and disposable loopback cluster. The read-only research endpoint `POST /v1/eta` accepts synthetic snapshots after validation. It returns seconds, a split-conformal 90% interval, model provenance, routing source and memory support. The canonical dispatcher retains its deterministic ETA and write authority.
+
+Validation MAE selected linear residual regression with memory (123.31 s) ahead of the depth-three XGBoost memory candidate (125.89 s). The frozen test comparison used predicted minus actual for bias. All errors below are seconds.
+
+| Model | MAE | RMSE | Median absolute | p90 absolute | Bias | Coverage |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Route only | 477.32 | 518.71 | 443.5 | 786.2 | -477.32 | 91.88% |
+| Historical median | 170.12 | 226.93 | 133.0 | 387.4 | -66.32 | 91.88% |
+| Linear | 142.71 | 179.25 | 114.5 | 289.9 | -9.91 | 90.63% |
+| Linear with memory | 141.19 | 182.55 | 107.0 | 316.3 | -29.68 | 90.00% |
+| XGBoost | 148.70 | 190.97 | 122.5 | 331.1 | -15.35 | 88.13% |
+| XGBoost with memory | 147.59 | 188.22 | 121.5 | 316.6 | -19.98 | 88.13% |
+
+Memory reduced linear MAE on 102 deliveries to previously seen sites from 144.62 to 131.57 s and increased it on 36 deliveries to unseen sites from 163.39 to 190.56 s. The other 22 lacked site information. Aggregate coverage masks 42.31% coverage on outliers. No real-world accuracy or deployment conclusion follows. Future model changes require fresh holdouts.

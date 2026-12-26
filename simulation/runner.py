@@ -21,7 +21,7 @@ DLL = Path(__file__).resolve().parents[1] / "server/Nexus.Api/bin/Debug/net8.0/N
 
 
 @contextmanager
-def platform():
+def platform(fleet=None):
     if os.environ["PGHOST"] != "127.0.0.1" or os.getenv("PGHOSTADDR") or os.getenv("PGSERVICE"):
         raise ValueError("Use a disposable IPv4 loopback cluster")
     name = "sim_" + uuid.uuid4().hex
@@ -36,6 +36,15 @@ def platform():
         env[f"Accounts__{account}__Role"] = role
         env[f"Accounts__{account}__Password"] = uuid.uuid4().hex
     env["Accounts__sensor__DriverId"] = "d"
+    if fleet is None:
+        fleet = {"d": "bike"}
+    for driver, vehicle in fleet.items():
+        if not driver.isascii() or not driver.isalnum() or vehicle not in ("bike", "van"):
+            raise ValueError("Invalid synthetic driver")
+        account = "sensor"+driver
+        env[f"Accounts__{account}__Role"] = "driver"
+        env[f"Accounts__{account}__Password"] = uuid.uuid4().hex
+        env[f"Accounts__{account}__DriverId"] = driver
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
     def request(path, now=None, body=None, actor="planner", key=None, expected=(200,)):
@@ -61,9 +70,10 @@ def platform():
     try:
         subprocess.run(["dotnet", str(DLL), "migrate"], env=env, check=True, stdout=subprocess.DEVNULL)
         # Only initial master data is provisioned here. All operational writes go through HTTP.
-        query("""INSERT INTO ops.warehouse VALUES('w','Synthetic',NULL,true,ops.point(0,0),now(),now());
-            INSERT INTO ops.driver(id,code,name,vehicle,active,status,warehouse_id,created_at,updated_at)
-            VALUES('d','d','Fixture','bike',true,'idle','w',now(),now())""")
+        query("INSERT INTO ops.warehouse VALUES('w','Synthetic',NULL,true,ops.point(0,0),now(),now())")
+        for driver, vehicle in fleet.items():
+            query(f"""INSERT INTO ops.driver(id,code,name,vehicle,active,status,warehouse_id,created_at,updated_at)
+                VALUES('{driver}','{driver}','Fixture','{vehicle}',false,'idle','w',now(),now())""")
         process = subprocess.Popen(["dotnet", str(DLL)], env=env, stdout=subprocess.DEVNULL)
         for _ in range(150):
             try:
@@ -115,6 +125,7 @@ def simulate(data, request, query):
         event = dict(time=now, kind=kind, code=code, scenario=case["name"])
         events.append(event)
         if kind in ("shift_start", "shift_end"):
+            request("/v1/simulation/drivers/d/shift", now, {"onDuty": kind == "shift_start"}, key=key)
             continue
         if kind == "gps":
             position = (0, 0.002)

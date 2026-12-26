@@ -2,11 +2,30 @@
 import json
 import unittest
 from scenarios import generate, fingerprint, read_manifest
-from runner import evaluate, platform
+from runner import evaluate, platform, simulate
 import uuid
 
 
 class Platform(unittest.TestCase):
+    def test_shift_end(self):
+        data = generate(17, "train")
+        case = data["scenarios"][0]
+        case["shift_end"] = case["orders"][0]["arrival"]
+        data["scenarios"] = [case]
+        with platform() as (request, query):
+            report = simulate(data, request, query)
+        self.assertEqual(report["metrics"]["pending"], 2)
+
+    def test_shift_keeps_reservation(self):
+        data = generate(17, "train")
+        case = data["scenarios"][0]
+        case["shift_end"] = case["orders"][0]["arrival"]+1
+        data["scenarios"] = [case]
+        with platform() as (request, query):
+            report = simulate(data, request, query)
+        self.assertEqual(report["metrics"]["delivered"], 1)
+        self.assertEqual(report["metrics"]["pending"], 1)
+
     def test_clock(self):
         with platform() as (request, query):
             payload = dict(orderCode="time", vendorName="fixture", customerAddress="fixture",

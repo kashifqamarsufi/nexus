@@ -48,3 +48,10 @@ Status describes the requirement as a whole. Source paths name the existing evid
 | Pending integrity | `tests/postgis-platform.py` reconstructs the prior schema, migrates stale pending assignments and compares archived source data for both imports. |
 | Seeded scenarios and data contracts | `simulation/test_scenarios.py` checks seed sensitivity, manifest replay, routing fallback, observation provenance, chronological boundaries and selected-only labels. |
 | Operational baseline | `simulation/test_api.py` compares paired runs on independent databases, replays the event stream, reconciles outcomes, checks clock conflicts and excludes the sealed test partition. |
+
+### Stage 4 — M3
+
+| Requirement | Evidence under `mini-services/ml-engine` |
+| --- | --- |
+| R03 residual ETA | `research.py` generates timestamped traces. `test_replay.py` reconciles selected traces with the canonical event stream. `experiment.py` separates selection and test evaluation and reports interval coverage and condition slices. |
+| R04 location memory | `test_eta.py` checks time ordering, tenant isolation, current-delivery exclusion, shrinkage, missing labels, cold starts and stale observations. `test_inference.py` verifies holdout safeguards, HTTP validation and route fallback. |

@@ -93,6 +93,17 @@ public static class OperationalHost
             await using var cmd=data.CreateCommand(Reads.Kpis);
             return Results.Text((string)(await cmd.ExecuteScalarAsync())!,"application/json");
         });
+        if (simulation) app.MapPost("/v1/simulation/drivers/{id}/shift",(HttpContext http,string id,Shift shift)=>{
+            ApiAccess.Require(http,"operator");
+            return Store.Command(http,data,"simulation-shift",new {id,shift},async (db,actor,key)=>{
+                // A shift boundary changes availability without releasing an active reservation.
+                if (await db.Value("UPDATE ops.driver SET active=$2,last_ping=NULL WHERE id=$1 RETURNING id",
+                    id,shift.OnDuty)==null) throw new ApiError(404,"Driver unavailable");
+                var result=JsonSerializer.Serialize(shift,Store.Json);
+                await db.Emit("driver",id,"shift",actor,key,result);
+                return result;
+            });
+        });
         app.MapPost("/v1/orders",(HttpContext http,NewOrder order)=>{
             ApiAccess.Require(http,"operator");
             return Store.Command(http,data,"create-order",order,(db,actor,key)=>DispatchService.Create(db,actor,key,order));

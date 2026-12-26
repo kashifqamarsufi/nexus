@@ -5,6 +5,7 @@ namespace Nexus.Operational;
 public record NewOrder(string OrderCode, string VendorName, string CustomerAddress, string PickupWarehouseId,
     [property: JsonRequired] double CustomerLat, [property: JsonRequired] double CustomerLng, string Priority = "normal");
 public record Dispatch(string? DriverId = null);
+public record Shift([property: JsonRequired] bool OnDuty);
 public record Transition(string Action);
 public record Position(
     [property: JsonRequired] double Lng,
