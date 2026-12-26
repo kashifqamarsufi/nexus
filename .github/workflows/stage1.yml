@@ -142,6 +142,10 @@ jobs:
           python -B test_replay.py
           python -B experiment.py "$RUNNER_TEMP/selection.json"
           python -B experiment.py "$RUNNER_TEMP/selection.json" --evaluate "$RUNNER_TEMP/results.json"
+          python -B test_fleet.py
+          python -B test_reserve.py
+          python -B fleet_experiment.py "$RUNNER_TEMP/fleet-selection.json"
+          python -B fleet_experiment.py "$RUNNER_TEMP/fleet-selection.json" --evaluate "$RUNNER_TEMP/fleet-report"
       - run: node tests/sqlite-snapshot.mjs "$RUNNER_TEMP/prisma-synthetic.json"
       - run: python3 tests/postgis-platform.py
         env:

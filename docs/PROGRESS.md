@@ -105,3 +105,35 @@ Validation MAE selected linear residual regression with memory (123.31 s) ahead 
 | XGBoost with memory | 147.59 | 188.22 | 121.5 | 316.6 | -19.98 | 88.13% |
 
 Memory reduced linear MAE on 102 deliveries to previously seen sites from 144.62 to 131.57 s and increased it on 36 deliveries to unseen sites from 163.39 to 190.56 s. The other 22 lacked site information. Aggregate coverage masks 42.31% coverage on outliers. No real-world accuracy or deployment conclusion follows. Future model changes require fresh holdouts.
+
+## Stage 5 — paired synthetic fleet trials
+
+Use the Stage 4 Python environment, disposable loopback test cluster and built API. PostgreSQL now requires the bundled `btree_gist` extension for mutually exclusive driver trips. Only the simulation host exposes `POST /v1/simulation/fleet`. The API checks current state, timing, inventory, operator overrides and the pause control. A single transaction commits all stops, decisions, events and the request receipt. No optimizer writes to the operational database.
+
+Run the following from `mini-services/ml-engine` with OMP_NUM_THREADS and OPENBLAS_NUM_THREADS set to 1. Use new private output paths outside Git.
+
+```sh
+python -B test_fleet.py
+python -B test_reserve.py
+python -B fleet_experiment.py SELECTION.json
+python -B fleet_experiment.py SELECTION.json --evaluate REPORT_DIRECTORY
+```
+
+Fleet v1 uses a synthetic corridor of 100 m street segments, three heterogeneous drivers, two active stock pools and five simultaneous orders. Each seed denotes a successive independent shift scenario. Training, calibration, validation and test use 160, 64, 64 and 80 disjoint seeds beginning at 10000, 20000, 30000 and 40000. All policies see the same inputs and keyed disturbances. Planning repeats at 0, 300 and 600 seconds, with refreshed GPS assumed for reachable drivers. Picked-up trips remain locked. Each batch has one common pickup and up to four ordered drops.
+
+The cost in equivalent seconds sums predicted travel, readiness wait and service, twice soft lateness, 1200 times failure probability, 300 for changing drivers and 45 per prior workload unit per order. Leaving an order pending costs 2400 or 7200 for priority. Replanning retains feasible proposals within 120 seconds of the new cost. Strict deadlines and shifts use 12 seconds per segment plus the generator's maximum service of 120 seconds per stop. Cold or unavailable estimates use this service bound and a scenario risk assumption of 0.25. Stage 4 ETA predictions are excluded from feasibility decisions.
+
+Minimum-cost matching with unserved columns seeds a bounded search over feasible trip permutations and nonoverlapping route sets. Shared inventory is rechecked after matching. Pooling must beat the combined separate-trip costs. The online search checks a 250 ms deadline and falls back to feasible greedy assignment. This is not a total response-time guarantee. Wall timing initially changed the training sample from 615 to 620 attempts. Offline comparisons now use a fixed 30000-node budget with the same fallback. Two local executions reproduced all four policy traces byte for byte.
+
+Only selected attempts receive labels. The synthetic collection policy alternates weighted and joint dispatch. Rejections count toward failure risk and have no travel label. Of 620 attempts, 118 were rejected or failed. Calibration fits a sigmoid per candidate. Selection minimizes validation Brier score among candidates with ten-bin calibration error at most 0.08, and validation MAE for incremental cost. Calibrated logistic regression and depth-two XGBoost cost regression won. Test Brier was 0.1824 with calibration error 0.0763. Test cost MAE was 7.89 s versus 7.72 s for linear regression. Selection was unchanged.
+
+| Policy | On time | Completed | Failed | Unserved | km | Estimated kg CO2e | Completed per scheduled driver-hour | Driver loads |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Nearest | 57.00% | 59.75% | 44 | 117 | 317.0 | 40.72 | 2.08 | 100 / 95 / 88 |
+| Weighted | 57.00% | 60.25% | 43 | 116 | 337.1 | 43.18 | 2.09 | 100 / 101 / 83 |
+| Greedy cost | 58.50% | 61.50% | 41 | 113 | 311.2 | 41.90 | 2.14 | 101 / 103 / 83 |
+| Joint | 65.25% | 66.00% | 40 | 96 | 245.2 | 35.38 | 2.29 | 65 / 103 / 136 |
+
+Both rates use all 400 arrivals. Loads count accepted stops including failures. Joint dispatch used 84 pooled trips and concentrated work on the larger van. No hard violations were recorded. The weighted comparator applies the legacy scoring terms to eligible corridor distances. Offline outcomes come from the synthetic simulator. Separate PostgreSQL tests validate the API boundary. These observations cannot establish causal or field benefits.
+
+Carbon uses simulated vehicle-km once per trip, including pickup approach. Fleet v1 assumes hypothetical direct-use factors of zero for a pedal bicycle and 200 g CO2e/km for a van, with a ±30% van sensitivity range. These are illustrative scenario parameters, not measured emissions or official accounting factors. Manufacturing, depot returns and upstream energy are excluded.

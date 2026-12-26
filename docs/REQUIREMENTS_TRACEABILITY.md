@@ -55,3 +55,11 @@ Status describes the requirement as a whole. Source paths name the existing evid
 | --- | --- |
 | R03 residual ETA | `research.py` generates timestamped traces. `test_replay.py` reconciles selected traces with the canonical event stream. `experiment.py` separates selection and test evaluation and reports interval coverage and condition slices. |
 | R04 location memory | `test_eta.py` checks time ordering, tenant isolation, current-delivery exclusion, shrinkage, missing labels, cold starts and stale observations. `test_inference.py` verifies holdout safeguards, HTTP validation and route fallback. |
+
+### Stage 5 — M1
+
+| Requirement | Evidence |
+| --- | --- |
+| R02 assignment | `fleet_models.py` fits selected-attempt risk and incremental cost. `fleet_experiment.py` freezes validation choices and records paired traces. |
+| R07 routing and inventory | `test_fleet.py` checks matching, pooled routing, time windows, priority, commitments and timeout. `test_reserve.py` exercises the synthetic API, stock, conflict replay, rejection, rollback and ordered completion on PostgreSQL. |
+| R12 emissions estimate | `fleet.py` applies mode-specific scenario factors to traveled distance. See the Stage 5 ledger for scope and sensitivity. |

@@ -104,6 +104,10 @@ public static class OperationalHost
                 return result;
             });
         });
+        if (simulation) app.MapPost("/v1/simulation/fleet",(HttpContext http,Proposal proposal)=>{
+            ApiAccess.Require(http,"operator");
+            return Store.Command(http,data,"fleet-v1",proposal,(db,actor,key)=>FleetService.Commit(db,actor,key,proposal));
+        });
         app.MapPost("/v1/orders",(HttpContext http,NewOrder order)=>{
             ApiAccess.Require(http,"operator");
             return Store.Command(http,data,"create-order",order,(db,actor,key)=>DispatchService.Create(db,actor,key,order));
