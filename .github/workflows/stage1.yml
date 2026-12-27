@@ -154,6 +154,7 @@ jobs:
         run: |
           python -B test_demand.py
           python -B demand_experiment.py "$RUNNER_TEMP/demand-selection.json"
+          python -B demand_validation.py "$RUNNER_TEMP/demand-selection.json" "$RUNNER_TEMP/demand-history.json"
           python -B demand_experiment.py "$RUNNER_TEMP/demand-selection.json" --evaluate "$RUNNER_TEMP/demand-report.json"
       - run: node tests/sqlite-snapshot.mjs "$RUNNER_TEMP/prisma-synthetic.json"
       - run: python3 tests/postgis-platform.py

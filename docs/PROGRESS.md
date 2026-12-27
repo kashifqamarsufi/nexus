@@ -175,3 +175,15 @@ Each policy sees the same 1,198 arrivals including 52 cancellations. Four unit-c
 Wait averages served approaches. Empty travel includes approach and relocation. Utilization includes service trips over scheduled time. All safety checks passed. Constrained moves increased empty distance and served one fewer order than staying put. The synthetic result gives no basis for operational activation. No production data, writes or UI changes.
 
 Two local reports matched byte for byte. Dataset SHA-256 `77a13ff7e1edd7fcb4f5d03e9330eec3f3a7e248ed224a4b45cdcd3a0aa48b3b`. The source and selection fingerprints are in the generated manifest.
+
+### Historical refits for M2 / R05
+
+Run `python -B demand_validation.py selection.json history.json` after freezing selection. The original run advanced features with a single training cutoff. This diagnostic refits each horizon at day 7, 14 and 21 using expanding history from day 1, recalibrates on the next week and validates from day 14, 21 and 28 respectively. Each phase omits six trailing half-hour origins and checks label availability. The last fold must reproduce the original validation scores. These folds reuse development history and provide no new independent test period.
+
+| Minutes | Pooled XGBoost MAE | Seasonal MAE | Overall coverage | Peak coverage | Off-peak coverage | Sparse zone WAPE |
+| --- | --- | --- | --- | --- | --- | --- |
+| 30 | 0.6652 | 0.7477 | 90.21% | 71.90% | 96.57% | 291.04% |
+| 60 | 1.0878 | 1.1903 | 89.18% | 71.88% | 95.28% | 269.19% |
+| 120 | 1.7909 | 1.9092 | 89.09% | 74.69% | 94.28% | 229.61% |
+
+Pooled results weight observed origins equally. In all nine fits the peak calibration error's 90th percentile exceeded the global interval radius. At 30 minutes, 204 peak counts exceeded the upper limit and 77 fell below the lower limit. In zone 3, 914 of 965 observed windows were empty. Predictions on those windows contributed 104.1 of 148.4 absolute count errors against only 51 arrivals. This explains the high WAPE despite low MAE. The frozen future report reproduced byte for byte, including the seasonal advantage at 120 minutes and the lack of a completion gain from repositioning. No thresholds or policies changed.

@@ -94,6 +94,65 @@ class ForecastTests(unittest.TestCase):
         self.assertTrue(predict(lambda x: [-1, np.nan], x, 1)[1])
 
 
+class RollingTests(unittest.TestCase):
+    def test_expanding_origins(self):
+        from demand_validation import FOLDS, check_fold
+        from demand import synthetic, START, STEP
+        from forecast import PERIODS
+        data = synthetic(35)
+        self.assertEqual([v[0] for _, _, v in FOLDS], [14*48, 21*48, 28*48])
+        self.assertEqual(FOLDS[-1], PERIODS[:3])
+        for train, cal, val in FOLDS:
+            check_fold(data, (train, cal, val))
+            self.assertEqual(train[0], 48)
+            for (a, b), boundary in zip((train, cal, val), (cal[0], val[0], val[0]+336)):
+                self.assertEqual(boundary-b, 6)
+                self.assertLessEqual(data.ready[a:b+3].max(), START+boundary*STEP)
+        train, cal, val = FOLDS[0]
+        with self.assertRaises(ValueError):
+            check_fold(data, ((48, train[1]+1), cal, val))
+        with self.assertRaises(ValueError):
+            check_fold(data, PERIODS[1:])
+        data.ready[train[1]+2, 0] = START+cal[0]*STEP+1
+        with self.assertRaises(ValueError):
+            check_fold(data, FOLDS[0])
+
+    def test_diagnostics(self):
+        from demand_validation import diagnostics
+        keys = np.array([[22, 3], [23, 3], [24, 0], [25, 3], [26, 3], [40, 0], [41, 0]])
+        y = np.array([0., 2., 4., np.nan, 0., 0., 9.])
+        p = np.array([.5, 1., 1., 50., 0., 2., 0.])
+        r = diagnostics(keys, y, p, 1.)
+        self.assertEqual(r["peak_above"], 1)
+        self.assertEqual(r["peak_below"], 1)
+        self.assertEqual(r["sparse_zero"], 2)
+        self.assertEqual(r["sparse_volume"], 2)
+        self.assertEqual(r["sparse_error"], 1.5)
+        self.assertEqual(r["sparse_zero_error"], .5)
+
+    def test_refits_match_original_validation(self):
+        from demand_validation import backtest, FOLDS
+        from demand_experiment import freeze
+        from demand import synthetic
+        from forecast import HORIZONS
+        _, selection = freeze()
+        results = backtest(synthetic(35), selection)
+        self.assertEqual(len(results), 9)
+        for h in HORIZONS:
+            runs = [r for r in results if r["minutes"] == h*30]
+            self.assertEqual([r["periods"] for r in runs], list(FOLDS))
+            self.assertLess(runs[0]["training_n"], runs[1]["training_n"])
+            self.assertLess(runs[1]["training_n"], runs[2]["training_n"])
+            self.assertEqual(runs[-1]["scores"], selection["scores"][str(h*30)])
+            for r in runs:
+                self.assertEqual(set(r["scores"]), {"last", "rolling", "seasonal", "poisson", "boost"})
+                for name, scores in r["scores"].items():
+                    d = r["details"][name]["validation"]
+                    misses = d["peak_above"]+d["peak_below"]
+                    self.assertAlmostEqual(scores["peak"]["coverage"], 1-misses/scores["peak"]["n"])
+                    self.assertAlmostEqual(scores["zone3"]["wape"], d["sparse_error"]/d["sparse_volume"])
+
+
 class MoveTests(unittest.TestCase):
     def test_safety_and_cooldown(self):
         from reposition import moves
