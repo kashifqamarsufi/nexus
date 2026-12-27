@@ -137,3 +137,41 @@ Only selected attempts receive labels. The synthetic collection policy alternate
 Both rates use all 400 arrivals. Loads count accepted stops including failures. Joint dispatch used 84 pooled trips and concentrated work on the larger van. No hard violations were recorded. The weighted comparator applies the legacy scoring terms to eligible corridor distances. Offline outcomes come from the synthetic simulator. Separate PostgreSQL tests validate the API boundary. These observations cannot establish causal or field benefits.
 
 Carbon uses simulated vehicle-km once per trip, including pickup approach. Fleet v1 assumes hypothetical direct-use factors of zero for a pedal bicycle and 200 g CO2e/km for a van, with a ±30% van sensitivity range. These are illustrative scenario parameters, not measured emissions or official accounting factors. Manufacturing, depot returns and upstream energy are excluded.
+
+## Stage 6 · M2 / R05 synthetic demand and repositioning
+
+Run in `mini-services/ml-engine` with the pinned Stage 4 environment and one OpenMP and OpenBLAS thread. Use fresh output paths.
+
+```sh
+python -B test_demand.py
+python -B demand_experiment.py selection.json
+python -B demand_experiment.py selection.json --evaluate evaluation.json
+```
+
+Corridor v1 uses four pickup zones centred at street nodes 0, 8, 16 and 24 (100 m each). Nearest centre wins with ties west. Seed 6107 generates half-hour UTC arrivals from Monday 6 January 2025. Lunch and evening peaks change location after day 30. Weekends, an overnight trough, a sparse fourth zone, outages and delayed completeness vary by bucket. Each unique arrival counts once regardless of subsequent rejection, cancellation or fulfilment. Missing targets are excluded with counts, never filled as zero. The simulator retains underlying arrivals during outages.
+
+Forecasts use only completed buckets available at the origin. Features cover prior counts, six-slot means, day history, adjacent zones, calendar position and prior-day slots. No external feeds. Fit direct counts for the next 1, 2 and 4 slots. Last and rolling rates scale by horizon. Seasonal sums the corresponding previous-day slots with rolling fallback. Poisson uses training-only scaling and L2 regularization. XGBoost uses Poisson loss, depth 3 and 50 rounds. An all-zero training history skips learned fits.
+
+Days 0–20, 21–27, 28–34 and 35–41 define training, calibration, validation and final replay. Day 0 supplies history. Exclude the last six origins of each period for four-slot outcomes and two-slot reporting delay. Fixed models advance every half hour with newly available history. Freeze by validation MAE, then deviance and name. Verify source, dependency, data and selection fingerprints before generating test events. Intervals use the finite-sample 90% absolute calibration residual quantile with a zero lower bound. Coverage is empirical under temporal dependence. WAPE is undefined at zero total demand. Deviance floors the log denominator at 1e-9. Reports retain zone, day and peak slices.
+
+Final synthetic MAE in arrivals per zone. XGBoost won validation at each horizon. Missing labels excluded from 1,320 zone origins per horizon numbered 26, 51 and 99 respectively.
+
+| Minutes | Last | Seasonal | Rolling | Poisson | XGBoost | Selected WAPE | Deviance | Coverage | Peak coverage |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 30 | 0.8292 | 0.6864 | 0.9689 | 0.7460 | 0.6788 | 75.59% | 0.991 | 89.88% | 67.69% |
+| 60 | 1.6612 | 1.0837 | 1.8171 | 1.2254 | 1.0826 | 60.57% | 1.268 | 89.60% | 69.21% |
+| 120 | 3.4848 | 1.5932 | 3.5603 | 2.0699 | 1.6740 | 47.06% | 1.494 | 91.40% | 77.23% |
+
+Seasonal won 120-minute test MAE. Exploratory paired day bootstrap intervals for XGBoost minus seasonal MAE include zero at every horizon (4,000 resamples of seven days with seed 6107). Peak coverage falls short and sparse-zone 30-minute WAPE reached 220%. No model promotion.
+
+Each policy sees the same 1,198 arrivals including 52 cancellations. Four unit-capacity driver profiles reset each eight-hour shift. Stage 5 fixed-work dispatch checks one arrival at a time with a 15-minute deadline and deterministic service bound. Rejections and exogenous unserved marks remove service opportunities. There is no retry queue. Moves require fresh positions, consent, available shift time and a one-window cooldown. The constrained policy uses the 30-minute lower interval bound, local free supply and travel in five-minute units. It protects source supply. Busy drivers stay committed.
+
+| Policy | Served | Unserved | Pickup wait (s) | Empty km | Service utilization | Moves | Loads |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| None | 1033 | 113 | 54.51 | 469.2 | 9.15% | 0 | 265/265/253/250 |
+| Demand only | 1032 | 114 | 55.02 | 821.1 | 9.17% | 330 | 261/259/258/254 |
+| Constrained | 1032 | 114 | 52.72 | 497.3 | 9.07% | 47 | 263/266/250/253 |
+
+Wait averages served approaches. Empty travel includes approach and relocation. Utilization includes service trips over scheduled time. All safety checks passed. Constrained moves increased empty distance and served one fewer order than staying put. The synthetic result gives no basis for operational activation. No production data, writes or UI changes.
+
+Two local reports matched byte for byte. Dataset SHA-256 `77a13ff7e1edd7fcb4f5d03e9330eec3f3a7e248ed224a4b45cdcd3a0aa48b3b`. The source and selection fingerprints are in the generated manifest.
