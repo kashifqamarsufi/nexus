@@ -21,6 +21,18 @@ def freeze():
                        windows=WINDOWS, online_deadline_ms=250, offline_nodes=30000)
 
 
+def comparison_digest(trials):
+    """Diagnostic only. Preserve every event and decision, formatting only risk probabilities."""
+    normalized = json.loads(json.dumps(trials, allow_nan=False))
+    for trial in normalized:
+        for window in trial["logs"]:
+            for routes in (window["eligible"], window["chosen"]):
+                for route in routes:
+                    for prediction in route["predictions"]:
+                        prediction[0] = format(prediction[0], ".12f")
+    return fingerprint(normalized)
+
+
 def summarize(trials, timings):
     def total(key):
         return sum(r[key] for r in trials)
@@ -50,6 +62,7 @@ def evaluate(model, manifest, out):
         trials = [rollout(frame, policy, model, i, timings) for i, frame in frames.items()]
         result["policies"][policy] = summarize(trials, timings)
         result["policies"][policy]["trace"] = fingerprint(trials)
+        result["policies"][policy]["risk_12dp_trace"] = comparison_digest(trials)
         with (out/f"{policy}.json").open("x") as f:
             json.dump(trials, f, sort_keys=True, allow_nan=False)
     return result

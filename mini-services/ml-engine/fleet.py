@@ -263,18 +263,28 @@ def scenario(seed):
 
 
 def replan(f, previous, picked, model, hysteresis=120):
-    """Only uncommitted proposals can move. In-flight trips enter the next frame as busy."""
+    """Reprice proposals against current availability. Stock is net of committed pickups."""
     locked = [r for r in previous if picked.intersection(r.orders)]
     reserved = {key for r in locked for key in r.orders}
     occupied = {r.driver for r in locked}
     remaining = replace(f, drivers=tuple(d for d in f.drivers if d.id not in occupied),
-                        orders=tuple(o for o in f.orders if o.id not in reserved),
-                        hubs=tuple(replace(h, stock=h.stock-sum(r.units for r in locked if r.hub == h.id))
-                                   for h in f.hubs))
-    old = [r for r in previous if r not in locked]
+                        orders=tuple(o for o in f.orders if o.id not in reserved))
     candidate, _ = plan(remaining, model)
+    drivers = {d.id: d for d in remaining.drivers}
+    hubs = {h.id: h for h in remaining.hubs}
+    orders = {o.id: o for o in remaining.orders}
+    old = []
+    for r in previous:
+        if r in locked:
+            continue
+        if r.driver not in drivers or r.hub not in hubs or not set(r.orders) <= orders.keys():
+            return locked+candidate
+        current = route(drivers[r.driver], hubs[r.hub], [orders[k] for k in r.orders], model)
+        if not current:
+            return locked+candidate
+        old.append(current)
     gain = sum(saving(remaining, r) for r in candidate)-sum(saving(remaining, r) for r in old)
-    return previous if check(remaining, old) and gain <= hysteresis else locked+candidate
+    return locked+(old if check(remaining, old) and gain <= hysteresis else candidate)
 
 
 def rollout(f, policy, model, seed, timings=None):

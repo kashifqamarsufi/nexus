@@ -4,6 +4,85 @@ from fleet import Driver, Order, Hub, Frame, plan, check, candidates, carbon, ma
 from fleet_models import fit, estimate, collect
 
 
+class ContinuingWindows(unittest.TestCase):
+    def test_clock_timeout_returns_feasible_greedy(self):
+        from unittest.mock import patch
+        f = Frame((Driver("a", 0, "van", 2, 3600),), (Hub("h", 0, 2),),
+                  (Order("one", 2, 0, 2000), Order("two", 4, 0, 2000)))
+        with patch("fleet.time.monotonic", side_effect=[0, .251]):
+            routes, status = plan(f)
+        self.assertEqual(status, "timeout")
+        self.assertTrue(routes and check(f, routes))
+        self.assertEqual(routes, plan(f, policy="greedy")[0])
+
+    def test_trace_retains_decisions_and_event_order(self):
+        from fleet_experiment import comparison_digest
+        from research import fingerprint
+        import json
+        def trace(risk=.25, cost=90., driver="a", stops=("x", "y")):
+            r = dict(driver=driver, orders=stops, predictions=[(risk, cost, "model")])
+            return [dict(logs=[dict(chosen=[r], eligible=[r])], outcomes=["reject", "deliver"])]
+        raw = trace()
+        digest = comparison_digest(raw)
+        self.assertEqual(raw, trace())
+        self.assertEqual(digest, comparison_digest(json.loads(json.dumps(raw))))
+        tiny = trace(.25000000000000006)
+        self.assertNotEqual(fingerprint(raw), fingerprint(tiny))
+        self.assertEqual(digest, comparison_digest(tiny))
+        reordered = trace()
+        reordered[0]["outcomes"].reverse()
+        for changed in [reordered, trace(.25000000001), trace(cost=90.00000000001),
+                        trace(driver="b"), trace(stops=("y", "x"))]:
+            self.assertNotEqual(digest, comparison_digest(changed))
+
+    def test_hysteresis_reprices_the_incumbent(self):
+        from fleet import replan
+        incumbent = Driver("first", 0, "van", 1, 3600)
+        rival = replace(incumbent, id="second", busy=True)
+        order = Order("fresh", 3, 0, 2100)
+        f = Frame((incumbent, rival), (Hub("depot", 0, 2),), (order,))
+        routes, _ = plan(f)
+        for offset, expected in [(1, "first"), (10, "first"), (11, "second")]:
+            # Each 100 m change costs 12 seconds. Exactly 120 s must not trigger churn.
+            f = replace(f, drivers=(replace(incumbent, pos=offset), replace(rival, busy=False)))
+            routes = replan(f, routes, set(), None)
+            self.assertEqual(routes[0].driver, expected)
+            self.assertTrue(check(f, routes))
+        # A workload change affects price even with identical geometry.
+        f = replace(f, drivers=(incumbent, replace(rival, busy=False, workload=4)))
+        self.assertEqual(replan(f, routes, set(), None)[0].driver, "first")
+
+    def test_rejection_pickup_new_demand_and_cancellation(self):
+        from fleet import replan
+        a = Driver("a", 0, "bike", 1, 2400)
+        b = Driver("b", 4, "van", 2, 2400)
+        hub = Hub("west", 0, 2)
+        other = Hub("east", 12, 0)
+        order = Order("first", 2, 0, 1100)
+        f = Frame((a, b), (hub, other), (order,))
+        routes, _ = plan(f)
+        self.assertEqual(routes[0].driver, "a")
+        # Rejection releases the offer. A leaves shift and B takes the next offer.
+        f = replace(f, drivers=(replace(a, active=False), b),
+                    orders=(replace(order, previous="a"),))
+        routes = replan(f, routes, set(), None)
+        locked, = routes
+        self.assertEqual(locked.driver, "b")
+        new = Order("new", 5, 20, 1400)
+        # The current inventory already reflects B's pickup.
+        f = Frame((a, replace(b, busy=True)), (replace(hub, stock=1), other),
+                  (replace(order, picked=True), new))
+        routes = replan(f, routes, {"first"}, None)
+        self.assertEqual(routes[0], locked)
+        self.assertEqual([r.orders for r in routes], [("first",), ("new",)])
+        f = replace(f, hubs=(replace(hub, stock=0), replace(other, stock=1)))
+        routes = replan(f, routes, {"first"}, None)
+        self.assertEqual(routes[0], locked)
+        self.assertEqual(routes[1].hub, "east")
+        f = replace(f, orders=(replace(order, picked=True),))
+        self.assertEqual(replan(f, routes, {"first"}, None), [locked])
+
+
 class Constraints(unittest.TestCase):
     def setUp(self):
         self.d = Driver("d", 0, "van", 4, 3600)

@@ -102,6 +102,13 @@ class Reserve(unittest.TestCase):
                 attempts = list(pool.map(compete, (0, 4)))
             self.assertEqual(sum("offers" in result for result in attempts), 1)
             self.assertEqual(sql("SELECT stock FROM ops.fleet_hub"), "0")
+            winner = next(r["offers"][0]["orderId"] for r in attempts if "offers" in r)
+            key = uuid.uuid4()
+            def cancel():
+                return post("orders/"+winner+"/events", {"action": "cancel"}, 620, key=key)
+            self.assertEqual(cancel(), cancel())
+            self.assertEqual(sql("SELECT stock FROM ops.fleet_hub"), "1")
+            self.assertEqual(sql("SELECT status FROM ops.driver"), "idle")
 
 
 if __name__ == "__main__":
