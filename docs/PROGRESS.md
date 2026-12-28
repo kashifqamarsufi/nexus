@@ -187,3 +187,35 @@ Run `python -B demand_validation.py selection.json history.json` after freezing 
 | 120 | 1.7909 | 1.9092 | 89.09% | 74.69% | 94.28% | 229.61% |
 
 Pooled results weight observed origins equally. In all nine fits the peak calibration error's 90th percentile exceeded the global interval radius. At 30 minutes, 204 peak counts exceeded the upper limit and 77 fell below the lower limit. In zone 3, 914 of 965 observed windows were empty. Predictions on those windows contributed 104.1 of 148.4 absolute count errors against only 51 arrivals. This explains the high WAPE despite low MAE. The frozen future report reproduced byte for byte, including the seasonal advantage at 120 minutes and the lack of a completion gain from repositioning. No thresholds or policies changed.
+
+## Stage 7 · M4 / R06 incident replay
+
+Run from `mini-services/ml-engine` in the pinned research environment. The provider check requires the disposable loopback PostgreSQL fixture and compiled canonical API used by `test_reserve.py`.
+
+```sh
+python -B test_anomaly.py
+python -B test_anomaly_api.py
+python -B anomaly_experiment.py incident-selection.json
+python -B anomaly_experiment.py incident-selection.json --evaluate incident-report.json
+```
+
+`POST /v1/anomaly/evaluate` evaluates only supplied synthetic objects in an isolated replay. Events identify order, driver, zone, source, UTC occurrence and receipt seconds. The caller supplies route revision and map-matched progress in metres. The service reads no stored objects and cannot mutate operational state. A disposable provider test replays seven authenticated outbox observations using the captured request clock and explicit fixture accuracy. Real GPS accuracy and route projections require independent sources.
+
+Rules v1 uses configurable simulation assumptions. Three missed 30-second pings allow 90 seconds of freshness. Missing, offline, inaccurate (>20 m), stale or implausible (>55 m/s plus position error) observations break movement continuity. A five-minute stop within 25 m exceeds the nominal noise radius. Exclude pauses, pickup waits and detours. Direction requires four decreasing observations on one route revision, at least 120 m reverse progress and 60 m displacement. These distances exceed nominal jitter.
+
+SLA warnings compare ETA plus margin to remaining time. Use the supplied deterministic bound if either input is missing, otherwise abstain until expiry. Vendor waiting requires observed arrival and confirmed unreadiness for 600 seconds or longer if the historical p90 is higher. Require at least 30 prior samples and a snapshot within 30 days before arrival. Failure clusters require three distinct failures, ten or more completed or failed deliveries and a 30% failure share in 30 minutes. This floor excludes isolated low-volume failures. Rate recovery uses 75% of the trigger.
+
+Episodes correlate by category and order or zone. Two clear observations normally resolve an episode. Terminal state or expiry of all failures closes it immediately. A 120-second cooldown limits repeated openings. Replay-local acknowledgement and transitions retain actor, time and evidence. Recommendations are advisory only.
+
+Seed 7109 gives 12 repetitions of 15 isolated scenarios per chronological simulation partition. Freeze rules, code and development and validation results before opening the future split. Match the first alert of the same category and object during each labelled interval. Extra openings count as false alerts. Recovery means a matched episode closed from the labelled end through 180 seconds later. Severity compares the highest observed level with injected severity. Labels describe scripted disruptions, not verified real-world harm.
+
+| Category | Labels | Alerts | False | Missed | Precision | Recall | F1 | Mean delay (s) | Severity agreement |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stall | 24 | 31 | 7 | 0 | .774 | 1 | .873 | 272.8 | 100% |
+| SLA risk | 24 | 27 | 9 | 6 | .667 | .750 | .706 | 2.2 | 100% |
+| Direction | 12 | 9 | 0 | 3 | 1 | .750 | .857 | 62.4 | 100% |
+| Vendor | 12 | 7 | 0 | 5 | 1 | .583 | .737 | 602.9 | 100% |
+| Cluster | 12 | 12 | 2 | 2 | .833 | .833 | .833 | 39.5 | 50% |
+| Telemetry quality | 12 | 12 | 0 | 0 | 1 | 1 | 1 | 33.2 | 100% |
+
+Across 1,256 synthetic delivery objects, 98 alerts included 18 false and zero duplicate alerts. All 80 matches resolved within the recovery criterion. Delay starts at injection, which can follow the last movement observation by one sampling interval. Unmarked traffic, conservative ETA bounds and coincidental failures produced false positives. Short or unobserved vendor waits, slow reverse movement, absent ETA inputs and subthreshold outbreaks caused misses. Cluster severity labels reflect affected counts while rules use the failure fraction. The small synthetic sample cannot establish operational calibration or justify learned incident classification.

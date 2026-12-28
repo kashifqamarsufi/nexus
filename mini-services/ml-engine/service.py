@@ -1,7 +1,8 @@
 """Loopback-only synthetic research interface. No production credentials or write paths."""
 from contextlib import asynccontextmanager
 from typing import Literal
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from anomaly import Monitor, Replay, Report
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from eta import predict
 from experiment import fit
@@ -43,3 +44,17 @@ app = FastAPI(lifespan=lifespan)
 @app.post("/v1/eta")
 def eta(snapshot: Snapshot):
     return predict(app.state.bundle, snapshot)
+
+
+@app.post("/v1/anomaly/evaluate")
+def evaluate_anomalies(replay: Replay) -> Report:
+    """Evaluate only the supplied synthetic objects. No server-side identity or data lookup."""
+    monitor = Monitor({o.order: (o.driver, o.zone) for o in replay.objects})
+    try:
+        results = [monitor.ingest(e) for e in sorted(replay.events, key=lambda e: e.received)]
+        monitor.advance(replay.as_of)
+    except PermissionError as exc:
+        raise HTTPException(403, "Outside replay scope") from exc
+    except ValueError as exc:
+        raise HTTPException(422, "Inconsistent replay") from exc
+    return Report(as_of=replay.as_of, dispositions=results, incidents=monitor.incidents)

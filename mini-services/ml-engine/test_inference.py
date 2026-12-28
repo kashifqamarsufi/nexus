@@ -57,6 +57,17 @@ class Interface(unittest.TestCase):
                 self.assertEqual(post(wrong), 422)
             app.state.bundle = None
             self.assertTrue(post(x)["fallback"])
+            url = url.replace("/v1/eta", "/v1/anomaly/evaluate")
+            obj = dict(order="o", driver="d", zone=1)
+            e = dict(obj, tenant="synthetic", source="simulation", event="ping",
+                     occurred=1, received=1, duty="driving", state="assigned")
+            payload = dict(objects=[obj], events=[e], as_of=1)
+            result = post(payload)
+            self.assertEqual(result["incidents"][0]["reason"], "missing")
+            self.assertEqual(post(dict(payload, events=[dict(e, tenant="live")])), 422)
+            self.assertEqual(post(dict(payload, events=[dict(e, driver="other")])), 403)
+            self.assertEqual(post(dict(payload, events=[e, dict(e, duty="waiting")])), 422)
+            self.assertEqual(post(dict(payload, action="cancel")), 422)
         finally:
             server.should_exit = True
             thread.join(10)

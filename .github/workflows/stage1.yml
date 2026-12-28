@@ -156,6 +156,16 @@ jobs:
           python -B demand_experiment.py "$RUNNER_TEMP/demand-selection.json"
           python -B demand_validation.py "$RUNNER_TEMP/demand-selection.json" "$RUNNER_TEMP/demand-history.json"
           python -B demand_experiment.py "$RUNNER_TEMP/demand-selection.json" --evaluate "$RUNNER_TEMP/demand-report.json"
+      - name: Verify incident rules, canonical outbox and labelled replay
+        working-directory: mini-services/ml-engine
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+        run: |
+          python -B test_anomaly.py
+          python -B test_anomaly_api.py
+          python -B anomaly_experiment.py "$RUNNER_TEMP/incident-selection.json"
+          python -B anomaly_experiment.py "$RUNNER_TEMP/incident-selection.json" --evaluate "$RUNNER_TEMP/incident-report.json"
       - run: node tests/sqlite-snapshot.mjs "$RUNNER_TEMP/prisma-synthetic.json"
       - run: python3 tests/postgis-platform.py
         env:
